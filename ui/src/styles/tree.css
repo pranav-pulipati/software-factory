@@ -1,0 +1,62 @@
+/* The room steps back, so that the branches are the light. */
+.room.behind > * { opacity: .17; }
+
+/* ---- Everyone at work: the factory, its products, their work, and who does it for whom ---- */
+.agents { flex: 1; min-height: 0; overflow: auto; padding: 16px clamp(18px, 3vw, 52px) 40px; display: flex; flex-direction: column; }
+.agents .home-top h1 { margin: 0 auto 0 8px; font-size: var(--s8); font-weight: var(--bold); letter-spacing: -.036em; line-height: 1.1; }
+.agents-key { text-decoration: none; display: inline-flex; align-items: center; gap: 9px; }
+.lineage { --gap: clamp(34px, 4.4vw, 74px); position: relative; margin: auto 0; padding: 26px 0; display: flex; align-items: center; gap: var(--gap); }
+.lineage ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; } .lineage > ul { gap: 34px; flex: 1; min-width: 0; }
+.lineage li { display: flex; align-items: center; gap: var(--gap); min-width: 0; }
+.lineage a { color: #fff; text-decoration: none; } .lineage a:focus-visible { outline: 2.5px solid #fff; outline-offset: 4px; }
+.trunk { flex: none; width: 46px; cursor: default; }
+
+.maker { flex: none; width: 172px; display: grid; gap: 11px; border-radius: var(--r); } .maker strong { font-size: var(--s4); line-height: 1.2; font-weight: var(--strong); letter-spacing: -.018em; text-wrap: balance; }
+.maker .small-face { width: 100%; height: auto; aspect-ratio: 16 / 10; } .maker .small-face pre { font-size: 7px; } .maker .small-face b { font-size: 8px; }
+
+/* Only who works is made of something. */
+.at-work { flex: none; }
+.resting .maker .small-face { filter: saturate(.8) brightness(.8); transition: filter .2s; } .resting .maker:is(:hover, :focus-visible) .small-face { filter: none; }
+
+/* Work that is over, as it went. Those who worked at the same time stand under each other. */
+.resting > ul { flex: 1; min-width: 0; }
+.resting .maker { width: 138px; }
+@media (max-width: 900px) { .resting .maker { width: auto; } }
+@media (hover: hover) { .maker:hover strong { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 4px; } }
+
+.branches { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.branches path { fill: none; stroke: rgb(255 255 255 / .20); stroke-width: 1.5; stroke-linecap: round; }
+.branches .live path { stroke: color-mix(in srgb, var(--lit) 52%, transparent); stroke-width: 2; }
+/* Work flows towards whoever does it. */
+.branches .live .flow { stroke: #fff; stroke-width: 2.5; stroke-dasharray: 9 91; filter: drop-shadow(0 0 5px var(--lit)) drop-shadow(0 0 2px var(--lit)); animation: flow 2.6s cubic-bezier(.45, .05, .4, 1) infinite; } @keyframes flow { from { stroke-dashoffset: 9; opacity: 0; } 18%, 82% { opacity: 1; } to { stroke-dashoffset: -91; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .branches .live .flow { display: none; } }
+@media (prefers-reduced-motion: no-preference) { .lineage li { transition: opacity .4s; @starting-style { opacity: 0; } } }
+
+/* On its own page: who worked on it, each under the agent that asked for them. */
+.workers { margin: 14px 0 6px; } .workers .workers { margin: 0 0 0 28px; } .sessions li.at { scroll-margin: 90px; } .sessions li.at > details > summary strong { color: var(--lit); }
+
+/* What the checking was for. */
+.put-right { margin: 20px 0; } .put-right h4 { margin: 0 0 6px; font-size: var(--s3); } .put-right ul { list-style: none; margin: 0; padding: 0; display: grid; } .put-right li { border-top: 1px solid var(--line); } .put-right summary { display: flex; justify-content: space-between; gap: 20px; padding: 10px 0; font-weight: var(--medium); } .put-right summary small { flex: none; font-size: var(--s2); font-weight: var(--text); } .put-right p { margin: 0 0 14px; max-width: 72ch; }
+@media (max-width: 560px) { .put-right summary { display: block; } .put-right summary small { display: block; } }
+
+@media (max-width: 1100px) { .lineage { --gap: 34px; } .maker { width: 116px; } }
+/* Too narrow for branches to go across: they go down. */
+@media (max-width: 900px) {
+  .lineage, .lineage li { display: block; } .lineage { margin: 0; padding-top: 10px; } .lineage li + li { margin-top: 14px; } .lineage > ul { padding-left: 34px; gap: 38px; margin-top: 26px; } .lineage > ul > li + li { margin-top: 0; }
+  .lineage li > ul { margin-top: 14px; padding-left: 34px; gap: 0; } .trunk { width: 32px; } .maker { width: auto; grid-template-columns: 84px minmax(0, 1fr); align-items: center; } .maker .small-face { border-radius: var(--r); } .maker .small-face pre { font-size: 4px; padding: 6px 7px; } .maker .small-face b { font-size: 4.8px; }
+}
+@media (max-width: 560px) { .agents .home-top h1 { font-size: var(--s6); } .lineage > ul, .lineage li > ul { padding-left: 24px; } .agents-key { font-size: 0; gap: 0; } }
+
+/* What people went through who tried the prototype. */
+.walked { display: grid; gap: 18px; } .walked h3 { margin: 0; } .walked section > p { margin: 2px 0 6px; } .walked summary { padding: 9px 0; font-weight: var(--medium); } .walked summary small { display: block; font-weight: var(--text); color: var(--muted); } .walked .entries p { margin: 0 0 12px; }
+
+.inspector .tabs { padding-inline: 8px; } .inspector .tabs button { padding-inline: 9px; }
+.narrow-only { display: none; }
+@media (max-width: 760px) { .wide-only { display: none; } .narrow-only { display: inline; } .home-top { gap: 10px; } .home-top :is(.key, .button) { min-height: 44px; } .home-top .icon-button { width: 44px; } .shelf li { flex: 0 0 auto; } .tile-words { width: max-content; } }
+/* Activity: the news, and beneath each piece what led up to it. */
+.feed .news { min-width: 0; line-height: 1.42; } .feed li > div { gap: 14px; padding: 9px 0; } .feed .news a { color: inherit; text-decoration: none; } .feed .news > a, .feed .news > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-weight: var(--medium); } .feed .news a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.feed .news > .mark { float: left; width: 16px; height: 16px; margin: .2em 9px 0 0; } .feed .news details { margin-top: 2px; } .feed .news summary { color: var(--muted); font-size: var(--s2); padding: 3px 0; }
+.feed .news ol { list-style: none; margin: 4px 0 6px; padding: 0 0 0 13px; border-left: 1px solid var(--line); display: grid; gap: 9px; font-size: var(--s2); color: var(--muted); } .feed .news ol a, .feed .news ol span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.now a { color: inherit; text-decoration: none; } .now a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ruler i { position: absolute; top: 0; bottom: 0; width: 0; height: auto; border-radius: 0; background: none; box-shadow: none; border-left: 1px solid rgb(255 255 255 / .09); } .ruler b { position: absolute; bottom: -.1rem; left: 6px; font-size: var(--s1); font-weight: var(--text); font-style: normal; color: var(--muted); white-space: nowrap; }
+.ruler .gap { border-left: 2px dashed rgb(255 255 255 / .16); }

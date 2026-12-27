@@ -1,0 +1,48 @@
+/* What everybody does on one product: lanes on the left, words on the right, the line of now between what waits and what was. */
+.flowing { max-width: 66rem; padding: 8px var(--side) 40px; }
+.live-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.live-head h2 { margin: 0; font-size: var(--s6); font-weight: var(--strong); color: #fff; }
+.live-waiting, .live-rows { list-style: none; margin: 0; padding: 0; }
+.live-waiting > li, .live-rows > li, .live-now { display: grid; grid-template-columns: 6.4rem var(--rails) minmax(0, 1fr) auto; column-gap: 12px; }
+.live-waiting > li { min-height: 60px; }
+.live-rows > li { min-height: 52px; }
+.flowing time { padding-top: 11px; font-size: var(--s1); color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.live-rows time b { display: block; margin-top: -11px; font-weight: var(--medium); color: var(--soft); }
+.rails { position: relative; display: block; }
+.strand { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--lane, var(--line)); }
+.strand.main { --lane: rgb(255 255 255 / 0.5); }
+.strand.begins { bottom: calc(100% - 20px); }
+.strand.ends { top: 40px; }
+.strand.ahead { background: repeating-linear-gradient(var(--lane) 0 5px, transparent 5px 10px); }
+.is-you { --lane: var(--you); } .is-bad { --lane: var(--refuted); } .is-past { --lane: rgb(255 255 255 / 0.24); }
+.is-plan { --lane: var(--plan); } .is-shape { --lane: var(--shape); } .is-make { --lane: var(--make); } .is-check { --lane: var(--check); }
+.bend { position: absolute; inset: 0 auto auto 0; overflow: visible; } .bend path { fill: none; stroke: var(--lane); stroke-width: 2; }
+.strand-node { position: absolute; top: 20px; display: grid; place-items: center; transform: translate(-50%, -50%); border-radius: 50%; box-shadow: 0 0 0 3px var(--ground); background: var(--ground); }
+.strand-node .agent-mark { width: 20px; height: 20px; }
+.face { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #55565c; color: #fff; font-size: var(--s1); font-weight: var(--strong); letter-spacing: -.02em; }
+.knot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--lane); }
+.live-what { min-width: 0; padding: 8px 0 10px; }
+.live-what > a, .live-what > span:not(.live-row) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-weight: var(--medium); text-decoration: none; }
+.live-what > a:hover { text-decoration: underline; }
+.live-what > small, .live-row small, .now-says small { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--s1); color: var(--muted); }
+.live-what > small { white-space: nowrap; } .live-case > a { display: inline-block; margin-top: 12px; }
+.live-tag { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px; border-radius: 5px; background: var(--fill); color: var(--soft); }
+.live-kind { padding-top: 10px; font-size: var(--s1); color: var(--muted); }
+.live-rows .is-back .live-kind { color: var(--stale); } .live-rows .is-released .live-kind { color: var(--proven); }
+.live-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.live-row b { font-weight: var(--strong); color: #fff; }
+.live-waiting .live-what { grid-column: 3 / -1; }
+.live-case { margin: 12px 0 8px; padding: 16px; border-radius: var(--r2); background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+.live-case p { margin: 0 0 10px; } .live-case ul { margin: 0 0 12px; padding-left: 18px; color: var(--soft); }
+.live-now { position: relative; min-height: 60px; }
+.live-rows > li:first-child { padding-top: 12px; } .live-rows > li:first-child .strand { top: -12px; }
+.live-now::after { content: ''; position: absolute; left: 7rem; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, var(--you), transparent); }
+.live-now time { align-self: end; padding: 0; margin-bottom: -.7em; color: var(--you-ink); font-weight: var(--strong); }
+.now-says { grid-column: 3 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; }
+.now-says a { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; } .now-says a b { display: block; font-weight: var(--medium); }
+.live-more { padding-left: calc(6.4rem + var(--rails) + 24px); }
+@media (max-width: 640px) {
+  .live-waiting > li, .live-rows > li, .live-now { grid-template-columns: 4.6rem var(--rails) minmax(0, 1fr); column-gap: 6px; }
+  .flowing { padding: 12px 14px 32px; } .live-now::after { left: 5rem; }
+  .live-kind { display: none; }
+}
