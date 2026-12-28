@@ -12,8 +12,8 @@ export interface Offer {
 /** Shows it, and gives back how to take it away again. */
 export type Send = (title: string, body: string, offers: Offer[]) => (() => void) | void
 
-const desktop: Send = (title, body, offers) => {
-  const child = spawn('notify-send', ['--app-name=Factory', ...offers.map((o, i) => `--action=${i}=${o.label}`), '--', title, body], {
+export const desktop: Send = (title, body, offers) => {
+  const child = spawn('notify-send', ['--app-name=Ptah', ...offers.map((o, i) => `--action=${i}=${o.label}`), '--', title, body], {
     stdio: ['ignore', offers.length ? 'pipe' : 'ignore', 'ignore'],
   })
   let out = ''

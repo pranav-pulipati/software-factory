@@ -8,6 +8,7 @@ import type {
   Question,
   ReleaseData,
   RiskArea,
+  Role,
   Run,
   Shown,
   TaskData,
@@ -73,13 +74,15 @@ export function openDoubts(gates: Gate[]): string[] {
   ]
 }
 /** The same in a few words, so that it fits one line beside a recommendation. */
-export function shortDoubt(gates: Gate[], flaws: number): string {
+export function shortDoubt(gates: Gate[], flaws: number, untried = 0, known = 0): string {
   const missed =
       gates.find((g) => g.id === 'strength')?.missed?.filter((m) => !m.what.includes('; the specification leaves this open')).length ?? 0,
     unseen = gates.filter((g) => !g.mandatory && GATE[g.id] && g.state === 'not-evaluated').map((g) => GATE[g.id]!.toLowerCase()),
     bad = gates.filter((g) => !g.mandatory && GATE[g.id] && g.state === 'fail').map((g) => GATE[g.id]!.toLowerCase())
   const all = [
     bad.length ? `${bad.join(' and ')} did not pass` : '',
+    known ? `${known === 1 ? 'one known fault' : `${known} known faults`} still open` : '',
+    untried ? `${untried} untested ${untried === 1 ? 'line' : 'lines'}` : '',
     flaws ? (flaws === 1 ? 'one small design flaw found' : `${flaws} small design flaws found`) : '',
     unseen.length ? `${unseen.join(' and ')} not looked at yet` : '',
     missed ? `${missed === 1 ? 'one injected bug' : `${missed} injected bugs`} went unnoticed` : '',
@@ -110,6 +113,22 @@ export function stopped(error: string): { why: string; points: string[]; tried: 
     points: found.slice(0, 5).map((f) => `${f.what}. The test saw: ${f.saw}`),
     tried,
   }
+}
+/** What such work took here before, for each kind of agent it needs one after the other. Nothing is said until there is enough to go by. */
+function usual(s: Deps['store'], ...steps: Role[][]): string {
+  let seconds = 0,
+    usd = 0
+  for (const roles of steps) {
+    const all = s.all(
+        `SELECT (ended-started)/1000.0 s, cost c FROM sessions WHERE status='done' AND ended IS NOT NULL AND role IN (${roles.map(() => '?').join()})`,
+        ...roles,
+      ),
+      mid = (k: 's' | 'c') => all.map((x) => Number(x[k])).sort((a, b) => a - b)[Math.floor(all.length / 2)]!
+    if (all.length < 3) return ''
+    seconds += mid('s')
+    usd += mid('c')
+  }
+  return `About ${Math.max(1, Math.round(seconds / 60))} min and $${usd.toFixed(2)}. `
 }
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
@@ -179,7 +198,10 @@ export function inbox(d: Deps): Ask[] {
         )
       }
       if (r.waitingFor?.startsWith('release:')) {
-        const change = s.node<{ held?: { changes: { id: string; title: string }[]; areas: RiskArea[] } }>(p, String(r.input['change'])),
+        const change = s.node<{ held?: { changes: { id: string; title: string }[]; areas: RiskArea[]; untried?: number } }>(
+            p,
+            String(r.input['change']),
+          ),
           held = change?.data.held
         if (!change || !held) continue
         const live = Math.max(0, ...s.nodes<ReleaseData>(p, 'release').map((x) => x.data.version)),
@@ -227,6 +249,24 @@ export function inbox(d: Deps): Ask[] {
               .map((x) => `\u201c${x.title}\u201d`)
               .join(', ')}.`,
           )
+        const rest = held.untried ?? 0
+        if (rest)
+          doubts.unshift(`${rest === 1 ? 'One line' : `${rest} lines`} outside ${at} ${rest === 1 ? 'was' : 'were'} used in no test.`)
+        const faults = s
+            .nodes<IssueData>(p, 'issue')
+            .filter((x) => x.status === 'open' && ['review', 'security', 'own'].includes(x.data.source)),
+          known = faults.filter((x) => x.data.severity !== 'low')
+        if (known.length)
+          doubts.unshift(
+            `${known.length === 1 ? 'One known fault is' : `${known.length} known faults are`} still open: ${known
+              .slice(0, 3)
+              .map((x) => `\u201c${x.title}\u201d`)
+              .join(', ')}.`,
+          )
+        if (faults.length > known.length)
+          doubts.push(
+            `${faults.length - known.length === 1 ? 'One small known fault is' : `${faults.length - known.length} small known faults are`} still open. They are listed under Operate.`,
+          )
         const shown = (change.data as { shown?: Shown }).shown
         ask({
           id: 'release',
@@ -236,7 +276,7 @@ export function inbox(d: Deps): Ask[] {
           title: brief(change.title),
           by: `It changes ${at}, so you decide`,
           why: shown ? shown.says : fresh ? '' : 'It adds no new requirement.',
-          doubt: shortDoubt(busy('look') ? gates.filter((g) => g.id !== 'design') : gates, flaws.length),
+          doubt: shortDoubt(busy('look') ? gates.filter((g) => g.id !== 'design') : gates, flaws.length, rest, known.length),
           points: held.areas.flatMap((a) => [
             ...(a.how ?? []),
             `${cap(AT[a.harm])}: ${a.tried === null ? `${a.lines} ${a.lines === 1 ? 'line' : 'lines'}, which cannot be followed` : a.tried === a.lines ? (a.lines === 1 ? 'its one line was used in the tests' : `all ${a.lines} lines were used in the tests`) : `${a.tried} of ${a.lines} lines were used in the tests`}`,
@@ -245,14 +285,14 @@ export function inbox(d: Deps): Ask[] {
             {
               id: 'yes',
               label: 'Release it',
-              then: live ? `Version ${live + 1} replaces version ${live}, which stays one step away.` : 'It becomes version 1.',
+              then: live ? `As version ${live + 1}. You can go back to version ${live}.` : 'It becomes version 1.',
             },
             ...(look
               ? [
                   {
                     id: 'look',
                     label: 'Have the design looked at first',
-                    then: 'A reviewer goes through its pages, which takes a minute or two. Then you are asked again.',
+                    then: `${usual(s, ['design-review'])}Then you are asked again.`,
                   },
                 ]
               : []),
@@ -261,20 +301,20 @@ export function inbox(d: Deps): Ask[] {
                   {
                     id: 'strengthen',
                     label: 'Strengthen the tests first',
-                    then: 'Bugs are injected again, and tests are added for what goes unnoticed. Then you are asked again.',
+                    then: `${usual(s, ['qa'])}Then you are asked again.`,
                   },
                 ]
               : []),
-            ...(gap || missed
+            ...(gap || missed || rest
               ? [
                   {
                     id: 'prove',
                     label: 'Test the rest first',
-                    then: `Tests are added for ${gap ? (gap === 1 ? 'the line that none of them used' : `the ${gap} lines that none of them used`) : 'the mistake that none of them noticed'}. Then you are asked again.`,
+                    then: `${usual(s, ['engineer', 'builder'], ['qa'])}Then you are asked again.`,
                   },
                 ]
               : []),
-            { id: 'no', label: 'Take it back out', then: `The code goes back to how it was. ${stays}.` },
+            { id: 'no', label: 'Take it back out', then: `${stays}.` },
           ],
           recommended: gap || missed ? 'prove' : look ? 'look' : harden ? 'strengthen' : unseen || wait ? null : 'yes',
           because:

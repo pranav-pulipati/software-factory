@@ -31,3 +31,19 @@
 @media (prefers-reduced-motion: reduce) { .flight-met b, .flight .icon { transition: none; } }
 .lineage > ul > li > ul { flex: 1; min-width: 0; } .lineage .lanes ul, .lineage .lanes li { gap: 9px; } .lineage .lanes ul { display: block; }
 @media (max-width: 900px) { .lineage .lanes li { display: flex; margin: 0; } .lineage .lanes ul { padding: 0; margin: 0; } }
+
+/* ---- Work that is over: one line with its whole course, or open and played again ---- */
+.at-rest > h2 { padding: 0; border: 0; margin: 0 0 12px; font-size: var(--s2); font-weight: var(--medium); color: var(--muted); }
+.at-rest > ul { display: grid; gap: 8px; } .at-rest > ul > li { display: block; padding: 0; border: 0; } .at-rest .flight { padding: 12px 14px; transition: background-color .15s; } .at-rest .flight:not(:has(.lanes)):hover { background: #2b2b2f; }
+.at-rest .flight header { gap: 16px; } .at-rest .flight header > .for-product { flex: none; display: flex; align-items: center; gap: 11px; width: 13.5rem; font-size: var(--s2); } .for-product .small-face { width: 48px; height: 32px; border-radius: var(--r1); box-shadow: 0 0 0 1px rgb(255 255 255 / .16); } .for-product .small-face pre { padding: 4px 5px; font-size: 2.7px; } .for-product .small-face b { font-size: 3px; } .for-product strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: var(--medium); color: var(--soft); }
+.at-rest .flight header > a { font-size: var(--s3); } .at-rest .flight header > time { flex: none; width: 5.2rem; text-align: right; font-size: var(--s1); color: var(--muted); font-variant-numeric: tabular-nums; }
+.course { position: relative; flex: 0 1 30%; min-width: 120px; } .course i { position: absolute; height: 3px; min-width: 3px; border-radius: 1.5px; background: var(--w); }
+.flight .again { min-height: 28px; padding: 0 12px; font-size: var(--s1); } .flight header .again .icon { width: 11px; height: 11px; color: inherit; }
+.at-rest .lanes { margin-top: 16px; }
+@media (prefers-reduced-motion: no-preference) { .flight > :is(.lanes, .flight-facts, .flight-now) { transition: opacity .3s, translate .36s var(--ease); @starting-style { opacity: 0; translate: 0 -6px; } } }
+
+/* The line of then. What it has not reached is a shadow of what comes. */
+.stints { position: absolute; inset: 0; } .stints > svg { position: absolute; z-index: 1; inset: 0; overflow: visible; pointer-events: none; } .stints > svg path { fill: none; stroke: rgb(255 255 255 / .3); stroke-width: 1.25; } .stints > svg circle { fill: #28282b; stroke: rgb(255 255 255 / .5); stroke-width: 1.25; } .stints > svg .live :is(path, circle) { stroke: var(--you-ink); }
+.then-at { display: none; } [data-playing] .then-at { display: block; left: 0; translate: var(--then, 0) 0; } [data-playing] .stints { mask-image: linear-gradient(90deg, #000 var(--then, 0), rgb(0 0 0 / .13) calc(var(--then, 0px) + 1px)); }
+.lanes li { transition: opacity .2s; } [data-playing] li { opacity: .42; } [data-playing] li.at { opacity: 1; color: #fff; } .stint.at i:first-child { background: color-mix(in oklab, var(--w) 62%, #1b1b1e); }
+@media (max-width: 760px) { .at-rest .flight header > .for-product { width: 100%; order: -2; } .course { flex: 1 1 100%; } }

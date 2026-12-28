@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import type { Caught, ProjectView } from '../../../src/kernel/types.ts'
-import { points, stop } from '../format.ts'
+import { plural, points, stop } from '../format.ts'
 import { plainText, typographic } from '../sentences.ts'
 import Anatomy from './Anatomy.tsx'
 import { Sections } from './Sections.tsx'
@@ -116,7 +116,7 @@ export default function Plan({ view, at }: { view: ProjectView; at: string | nul
             none('No brief yet. It is written from your answers.')
           ),
         },
-    { id: 'built', title: 'How it is built', body: <Anatomy view={view} /> },
+    { id: 'built', title: 'How it is built', heading: `How ${view.project.name} is built`, body: <Anatomy view={view} /> },
     {
       id: 'research',
       title: 'Research',
@@ -147,6 +147,8 @@ export default function Plan({ view, at }: { view: ProjectView; at: string | nul
     {
       id: 'decisions',
       title: 'Decisions',
+      heading: decisions.length ? `${plural(decisions.length, 'decision')}, and the reasons` : undefined,
+      about: decisions.length ? 'What was settled while it was planned. To have one otherwise, ask for a change.' : undefined,
       note: decisions.length ? String(decisions.length) : '',
       body: decisions.length ? (
         <div className="plan">

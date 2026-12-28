@@ -34,6 +34,12 @@ function told(reel: ReelStep[], part: Part[], whole: boolean) {
   return out
 }
 
+/** What a test saw, where it is short enough to mean something; several bare values are only counted. */
+function Seen({ said }: { said: string }) {
+  const n = said.split(', ').length
+  return n > 2 ? <small title={said}>Compared {n} values</small> : <small>Saw {said}</small>
+}
+
 /** One promise, and the recording of the check that tried it. The owner can play it, stop it anywhere and look closely. */
 export function Player({ view, claim, close }: { view: ProjectView; claim: string; close: () => void }) {
   const project = view.project.id
@@ -228,7 +234,7 @@ export function Player({ view, claim, close }: { view: ProjectView; claim: strin
                           </small>
                         )}
                         {sawn(s, reel.slice(0, i).findLast((x) => x.kind !== 'hold')?.code) && (
-                          <small>Saw {sawn(s, reel.slice(0, i).findLast((x) => x.kind !== 'hold')?.code)}</small>
+                          <Seen said={sawn(s, reel.slice(0, i).findLast((x) => x.kind !== 'hold')?.code)!} />
                         )}
                       </span>
                     ) : (

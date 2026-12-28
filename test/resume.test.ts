@@ -192,8 +192,9 @@ const say = (x) => console.log(JSON.stringify(x)), piece = (partial_json) => say
 const block = (name) => say({ type: 'stream_event', event: { type: 'content_block_start', content_block: { type: 'tool_use', name } } })
 say({ type: 'stream_event', event: { type: 'message_start', message: { model: 'claude-opus-5-6', usage: { input_tokens: 1000, cache_creation_input_tokens: 10000, cache_read_input_tokens: 100000, output_tokens: 1 } } } }); say({ type: 'stream_event', event: { type: 'message_delta', usage: { output_tokens: 1000 } } })
 block('Read'); piece('{"file_path":"read-only.ts"}'); block('mcp__factory__change'); for (const x of ['{"edits":[{"fi', 'le":"src/mon', 'ey.ts","content":"a"},{"file":"src/split.ts","content":"b"},', '{"file":"src/split.ts"']) piece(x)
-say({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't', name: 'mcp__factory__change', input: {} }] } })
-setTimeout(() => say({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't' }] } }), 1500); setInterval(() => {}, 1000)
+for (const [id, file_path, no] of [['w1', 'kept.ts'], ['w2', 'refused.ts', true]]) { say({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'Write', input: { file_path } }] } }); say({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: no, content: no ? 'It is a sensitive file' : 'ok' }] } }) }
+say({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'w3', name: 'Write', input: { file_path: 'unanswered.ts' } }] } }); say({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't', name: 'mcp__factory__change', input: {} }] } })
+setTimeout(() => say({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't' }, { type: 'tool_result', tool_use_id: 'w3', is_error: true }] } }), 1500); setInterval(() => {}, 1000)
 `,
     { mode: 0o755 },
   )
@@ -238,7 +239,75 @@ setTimeout(() => say({ type: 'user', message: { content: [{ type: 'tool_result',
     told.filter((t) => t.startsWith('Writing')),
     ['Writing src/money.ts', 'Writing src/split.ts'],
   )
+  assert.deepEqual(
+    told.filter((t) => /^(Wrote|Could not write)/.test(t)),
+    ['Wrote kept.ts', 'Could not write refused.ts: It is a sensitive file', 'Could not write unanswered.ts'],
+    'only what was written is said to be',
+  )
   assert.ok(Date.now() - began > 2000, 'a tool at work is waited for')
+})
+test('work waits for the connection and goes on in the same conversation, instead of being given up', { timeout: 20000 }, async () => {
+  const bin = join(dir, 'offline-bin'),
+    ws = join(dir, 'offline'),
+    path = process.env.PATH
+  mkdirSync(bin)
+  mkdirSync(ws)
+  // What Claude Code says when the network is gone.
+  writeFileSync(
+    join(bin, 'claude'),
+    `#!${process.execPath}
+console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: true, result: "API Error: Can't reach the API server \u2014 check your internet or DNS (EAI_AGAIN)", total_cost_usd: 0.25, usage: { input_tokens: 1, output_tokens: 1 } })); process.exit(1)
+`,
+    { mode: 0o755 },
+  )
+  const broker = new Broker()
+  await broker.listen()
+  process.env.PATH = `${bin}:${path}`
+  const claude = new ClaudeProvider(broker, 600),
+    asked: AgentRequest[] = []
+  let tries = 0
+  const brain: Provider = {
+    name: 'claude',
+    capabilities: { web: true, images: true, resumes: true },
+    async run(r) {
+      asked.push(r)
+      if (tries++) return { output: { ok: true }, text: '', ...spent }
+      return claude.run(r)
+    },
+  }
+  const app = await createApp(join(dir, 'offline-home'), [brain])
+  try {
+    app.engine.define('probe', async (c) => {
+      await c.step('work', (info) =>
+        app.workforce.run({
+          project: c.run.project,
+          role: 'builder',
+          info,
+          cwd: ws,
+          files: 'none',
+          system: 's',
+          prompt: 'p',
+          going: 'go on',
+        }),
+      )
+    })
+    const p = app.store.createProject('O', 'x').id,
+      id = app.engine.start(p, 'probe')
+    const run = await app.engine.settled(id)
+    assert.equal(run.status, 'parked')
+    assert.match(run.error ?? '', /^No connection/)
+    assert.ok((app.store.get('SELECT wake_at w FROM runs WHERE id=?', id)?.w as number) - Date.now() < 16_000, 'it looks again soon')
+    assert.equal(app.store.get("SELECT count(*) n FROM events WHERE type='step.failed'")!.n, 0)
+    assert.equal(app.store.sessions(p)[0]!.costUsd, 0.25, 'what was used before counts')
+    app.engine.wake()
+    while (app.engine.runs().find((r) => r.id === id)!.status !== 'done') await new Promise((ok) => setTimeout(ok, 20))
+    assert.equal(asked.length, 2)
+    assert.deepEqual([asked[1]!.conversation?.id, asked[1]!.conversation?.going], [asked[0]!.conversation?.id, 'go on'])
+  } finally {
+    process.env.PATH = path
+    await app.close()
+    broker.close()
+  }
 })
 test(
   'live: Claude goes on after it was cut off',

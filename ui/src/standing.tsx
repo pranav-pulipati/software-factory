@@ -67,6 +67,10 @@ export function doubts(view: ProjectView): string {
     unseen = view.gates
       .filter((g) => !g.mandatory && g.id !== 'strength' && g.state === 'not-evaluated')
       .map((g) => GATE[g.id].toLowerCase())
+  const known = view.issues.filter(
+    (x) => x.status === 'open' && ['review', 'security', 'own'].includes(x.data.source) && x.data.severity !== 'low',
+  ).length
+  if (known) return `${plural(known, 'known fault')} ${known === 1 ? 'is' : 'are'} still open`
   return missed
     ? `${plural(missed, 'injected bug')} went unnoticed by the tests`
     : unseen.length

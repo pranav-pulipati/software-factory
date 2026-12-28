@@ -30,6 +30,7 @@ else if (has('/reactions')) did('eyes ' + /issues\\/(\\d+)/.exec(a.join(' '))[1]
 else if (has('/pulls/')) say(s.lines)
 else if (a[0] === 'pr' && a[1] === 'create') { did('pr ' + a[a.indexOf('--body') + 1]); say('https://example.com/pr/1') }
 else if (a[0] === 'pr' && a[1] === 'view') say(s.pr)
+else if (a[0] === 'pr' && a[1] === 'comment') did('said ' + a[2] + ' ' + a[a.indexOf('--body') + 1])
 else if (a[0] === 'pr' && a[1] === 'merge') { did('merge ' + a.slice(3).join(' ')); }
 else { process.stderr.write('not expected: ' + a.join(' ')); process.exit(1) }
 `
@@ -62,7 +63,7 @@ test('an issue becomes a pull request with its proof, its readers are heard, and
     body: '',
     url: `https://example.com/issues/${number}`,
     author: { login: 'visitor' },
-    label: 'factory',
+    label: 'ptah',
     by: 'me',
     at: '2026-01-02T00:00:00Z',
     ...x,
@@ -84,7 +85,7 @@ test('an issue becomes a pull request with its proof, its readers are heard, and
     }),
   )
   const brain = new Listens(),
-    app = await createApp(join(home, 'factory'), [brain])
+    app = await createApp(join(home, 'ptah'), [brain])
   app.factory.recheckAfter = 0
   app.factory.faults = 0
   after(async () => {
@@ -131,7 +132,7 @@ test('an issue becomes a pull request with its proof, its readers are heard, and
   await f.look()
   const sha = node('change-1').data.commit
   assert.match(read().did[1], /^pr Closes #1\n[\s\S]*proven: shout adds/)
-  assert.equal(remote('rev-parse', 'factory/add-shout'), sha)
+  assert.equal(remote('rev-parse', 'ptah/add-shout'), sha)
 
   // A reader without rights is not heard. The owner of the pull request can only comment, and is.
   const pr = {
@@ -147,18 +148,18 @@ test('an issue becomes a pull request with its proof, its readers are heard, and
   set({ pr, lines: [{ id: 9, path: 'index.mjs', line: 1, body: 'Drop this', user: { login: 'visitor' } }] })
   await f.look()
   assert.equal(s.nodes(p, 'change').length, 1)
-  set({ pr: { ...pr, comments: [...pr.comments, { id: 'c1', body: '/factory Add note a too', author: { login: 'me' } }] } })
+  set({ pr: { ...pr, comments: [...pr.comments, { id: 'c1', body: '/ptah Add note a too', author: { login: 'me' } }] } })
   await f.look()
   await settle()
   assert.equal(s.nodes(p, 'change').length, 2)
   assert.match(node('change-2').data.request, /> Add note a too/)
   assert.doesNotMatch(node('change-2').data.request, /Delete everything|Drop this/)
   assert.match(brain.asked.at(-1)!, /Add note a too/)
-  assert.equal(node('change-2').data.branch, 'factory/add-shout')
+  assert.equal(node('change-2').data.branch, 'ptah/add-shout')
   assert.equal(node('change-2').data.pullRequest, 'https://example.com/pr/1')
   await f.look()
   const next = node('change-2').data.commit
-  assert.equal(remote('rev-parse', 'factory/add-shout'), next)
+  assert.equal(remote('rev-parse', 'ptah/add-shout'), next)
   assert.notEqual(next, sha)
   assert.equal(s.nodes(p, 'change').length, 2)
 
@@ -182,11 +183,49 @@ test('an issue becomes a pull request with its proof, its readers are heard, and
   set({ pr: now })
   await f.look()
   assert.deepEqual(merges(), [], 'the owner wants to see such a change first')
+  // What the branch carries of other changes counts as well.
+  const consent = (f as any).consent,
+    keeps = consent.keeps.bind(consent),
+    asked: string[][] = []
+  consent.keeps = (q: string, ids: string[]) => (asked.push(ids), keeps(q, ids))
+  s.setStatus(p, 'change-2', 'delivered', { carries: ['change-1', 'change-7'] })
   s.setSetting('policy', { ...app.factory.policy, release: {} })
   await f.look()
+  assert.deepEqual(asked, [['change-2', 'change-1', 'change-1', 'change-7']])
   assert.deepEqual(merges(), [`merge --squash --match-head-commit ${next}`])
   await f.look()
   assert.equal(merges().length, 1)
+  // What could not go onto the pull request it answers gets one of its own, and whoever asked is told where.
+  const was = 'https://example.com/pr/0'
+  git('branch', 'ptah/apart', 'main')
+  s.putNode(
+    p,
+    {
+      id: 'change-3',
+      kind: 'change',
+      title: 'Apart',
+      status: 'delivered',
+      data: {
+        request: 'Apart',
+        branch: 'ptah/apart',
+        commit: git('rev-parse', 'main'),
+        along: ['Add shout'],
+        tried: [],
+        onto: { change: 'change-0', branch: 'ptah/gone', url: was },
+      },
+    },
+    'github',
+  )
+  set({ did: [], pr: { ...now, state: 'CLOSED' } })
+  await f.look()
+  assert.match(read().did[0], /^pr Apart\n[\s\S]*goes on with https:\/\/example\.com\/pr\/0[\s\S]*holds that too: "Add shout"/)
+  assert.equal(read().did[1], `said ${was} What was asked for here is in https://example.com/pr/1.`)
+  // The one it answers is still watched.
+  const old = { request: 'Old', branch: 'ptah/gone', commit: git('rev-parse', 'main'), pullRequest: was }
+  s.putNode(p, { id: 'change-0', kind: 'change', title: 'Old', status: 'delivered', data: old }, 'github')
+  set({ pr: { ...now, state: 'MERGED' } })
+  await f.look()
+  assert.ok(node('change-0').data.merged)
   // A failure is told, and does not stop anything.
   set({ down: true })
   await f.look()

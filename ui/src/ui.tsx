@@ -61,6 +61,7 @@ export function Icon({
     | 'inbox'
     | 'ask'
     | 'warn'
+    | 'gear'
     | 'rule'
     | 'plan'
     | 'look'
@@ -87,8 +88,21 @@ export function Icon({
     | 'people'
     | 'clock'
     | 'flow'
+    | 'met'
+    | 'change'
+    | 'design'
+    | 'code'
+    | 'pulse'
+    | 'map'
 }) {
   const d = {
+    met: 'M2.500 4.200l1.300 1.300 2.200-2.400M2.500 10.700L3.800 12 6 9.600M8.800 4.500h4.700M8.800 11h4.700',
+    change: 'M8 2.800v5.400M5.300 5.500h5.400M5.300 12.500h5.400',
+    design:
+      'M8 13.800a5.800 5.800 0 1 1 5.800-5.800c0 1.900-1.300 2.500-2.700 2.500H9.800c-1.200 0-1.500 1-.9 1.700.6.800.1 1.600-.9 1.600zM5.200 8.200v.1M6.500 5.300v.1M9.600 5.200v.1',
+    code: 'M5.500 4.500L2 8l3.500 3.500M10.500 4.500L14 8l-3.500 3.500',
+    pulse: 'M2 9.200a6 6 0 1 1 12 0M8 9.500l2.600-3M4.200 12.800h7.600',
+    map: 'M4.200 13.500v-11M4.200 9.500c0-3 7-1.500 7-5M11.200 4.300a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3z',
     grid: 'M2.8 2.8h4v4h-4zM9.200 2.800h4v4h-4zM2.800 9.200h4v4h-4zM9.200 9.200h4v4h-4z',
     people:
       'M6 7.600a2.300 2.300 0 1 0 0-4.600 2.300 2.300 0 0 0 0 4.600zM1.800 13c.2-2.300 1.900-3.600 4.200-3.600s4 1.300 4.200 3.600M10.600 3.200a2.200 2.200 0 0 1 0 4.200M12 9.700c1.400.4 2.200 1.600 2.300 3.300',
@@ -96,6 +110,7 @@ export function Icon({
     flow: 'M1.800 3h4.400v3.400H1.800zM9.800 9.600h4.400V13H9.800zM6.200 4.700h3.600c1.300 0 2.200.9 2.200 2.200v2.700',
     inbox: 'M2.5 9.5l2-6h7l2 6v3h-11zM2.5 9.5h3.2l.8 1.5h3l.8-1.5h3.2',
     ask: 'M5.6 6a2.4 2.4 0 1 1 3.4 2.2c-.7.4-1 .8-1 1.6M8 12.4v.2',
+    gear: 'M8 5.6a2.4 2.4 0 1 0 0 4.8a2.4 2.4 0 0 0 0-4.8M8 1.6v2M8 12.4v2M1.6 8h2M12.4 8h2M3.5 3.5l1.4 1.4M11.1 11.1l1.4 1.4M12.5 3.5l-1.4 1.4M4.9 11.1l-1.4 1.4',
     warn: 'M8 2.2L14.2 13H1.8zM8 6.4v3M8 11.2v.2',
     rule: 'M4 2.5h8v11l-4-2.6-4 2.6z',
     plan: 'M3.5 2.5h9v11h-9zM6 5.5h4M6 8h4M6 10.5h2.5',
@@ -162,6 +177,8 @@ export interface Loaded<T> {
   error: string | null
   reload: () => void
 }
+/** What was last read, so that a page that was open before is there at once while it is read again. */
+const had = new Map<string, unknown>()
 /** Fetch a resource; keeps the old value while refetching, refetches when `version` changes. */
 export function useLoad<T>(path: string | null, version: unknown = 0): Loaded<T> {
   const [result, setResult] = useState<{ path: string; data: T | null; error: string | null }>({ path: '', data: null, error: null })
@@ -170,7 +187,15 @@ export function useLoad<T>(path: string | null, version: unknown = 0): Loaded<T>
     if (!path) return
     let live = true
     get<T>(path).then(
-      (data) => live && setResult({ path, data, error: null }),
+      (fresh) => {
+        // What says the same stays the same, so that nothing on the page is made again for it.
+        const old = had.get(path) as T | undefined,
+          data = old !== undefined && JSON.stringify(old) === JSON.stringify(fresh) ? old : fresh
+        had.delete(path)
+        had.set(path, data)
+        if (had.size > 80) had.delete(had.keys().next().value!)
+        if (live) setResult({ path, data, error: null })
+      },
       (e: unknown) =>
         live && setResult((r) => ({ path, data: r.path === path ? r.data : null, error: e instanceof Error ? e.message : String(e) })),
     )
@@ -180,7 +205,7 @@ export function useLoad<T>(path: string | null, version: unknown = 0): Loaded<T>
   }, [path, version, n])
   const reload = useCallback(() => setN((x) => x + 1), [])
   const same = result.path === path
-  return { data: same ? result.data : null, error: same ? result.error : null, reload }
+  return { data: same ? result.data : (path && (had.get(path) as T | undefined)) || null, error: same ? result.error : null, reload }
 }
 
 /** Run an owner action with a busy flag and the server's own error sentence. */

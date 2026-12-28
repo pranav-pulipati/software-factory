@@ -387,7 +387,10 @@ test('a release reaches only the hosts the owner allowed, and its secrets stay o
     execFileSync('systemctl', ['--user', 'show', ops.unit(p, 1)], { encoding: 'utf8' }) +
     JSON.stringify(s.all('SELECT * FROM events'))
   assert.equal(seen.includes(secret), false)
-  assert.equal(statSync(join(dir, 'ops3/projects', p, 'secrets.json')).mode & 0o777, 0o600)
+  const kept = join(dir, 'ops3/projects', p, 'secrets.json')
+  assert.equal(statSync(ops.vault.sealed ? `${kept}.sealed` : kept).mode & 0o777, 0o600)
+  if (ops.vault.sealed)
+    assert.equal(existsSync(kept) || readFileSync(`${kept}.sealed`, 'latin1').includes(secret), false, 'it lies encrypted')
   await ops.setSecret(p, 'API_KEY', '')
   await ops.setHosts(p, [])
   assert.deepEqual(JSON.parse(await get()), { key: null, proxy: null })

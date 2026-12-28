@@ -37,8 +37,12 @@ function Both({ view, it }: { view: ProjectView; it: Built }) {
   if (!it.guide)
     return (
       <>
-        <Follow view={view} />
+        <p className="section-about">
+          Drawn from its code. Things come in at the top, and everything rests on what is below. Each tower is a file, as high as it is
+          long. Press a part to see what it does.
+        </p>
         <Drawing view={view} it={it} />
+        <Follow view={view} />
       </>
     )
   return (
@@ -55,7 +59,7 @@ function Both({ view, it }: { view: ProjectView; it: Built }) {
     </>
   )
 }
-/** A product from before Factory followed actions, or brought in from elsewhere, has nothing to play yet. */
+/** A product from before Ptah followed actions, or brought in from elsewhere, has nothing to play yet. */
 function Follow({ view }: { view: ProjectView }) {
   const { busy, error, act } = useAction(),
     going = view.runs.some((r) => r.workflow === 'reach' && ['queued', 'running'].includes(r.status))
@@ -65,7 +69,7 @@ function Follow({ view }: { view: ProjectView }) {
       <p>
         {going
           ? 'Every requirement is being tried once more, to see which parts an action goes through. This takes some minutes.'
-          : 'Nobody has followed an action through this product yet. Doing it takes some minutes and about $0.20 of model use.'}
+          : 'See what happens when somebody uses it: a real action is followed from part to part. It takes some minutes and about $0.20 of model use.'}
       </p>
       <button
         className="primary"
@@ -131,7 +135,7 @@ function Drawing({ view, it }: { view: ProjectView; it: Built }) {
               <Machine
                 parts={parts}
                 ties={it.ties}
-                route={claim || parts.length > 14 ? NOWHERE : it.ties}
+                route={claim ? NOWHERE : it.ties}
                 gone={-1}
                 lit={lit}
                 open={part}
@@ -194,7 +198,7 @@ function Drawing({ view, it }: { view: ProjectView; it: Built }) {
         ) : (
           <p className="muted">
             {it.followed === null ? (
-              'Drawn from the code. Once the requirements have been followed through it, each one can light its way here.'
+              'Once the requirements have been followed through it, each one can light its way here.'
             ) : (
               <>
                 Drawn from the code: things come in at the top, and everything rests on what is below. Each tower is a file, as high as it

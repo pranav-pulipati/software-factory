@@ -8,6 +8,8 @@ import type { Broker } from './broker.ts'
 import {
   AgentError,
   CapacityError,
+  isOffline,
+  NO_CONNECTION,
   CORRECTIONS,
   wrongWith,
   toCorrect,
@@ -67,6 +69,13 @@ const describe = (name: string, i: any): string => {
   }
 }
 
+/** The text of a tool's answer, which comes as one string or in parts. */
+const plain = (x: unknown) =>
+  (Array.isArray(x) ? x.map((y) => y?.text ?? '').join(' ') : String(x ?? ''))
+    .replace(/<\/?tool_use_error>/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+
 /** Where Claude Code keeps what was said in a session. */
 const kept = (cwd: string, id: string) =>
   join(
@@ -104,8 +113,10 @@ export class ClaudeProvider implements Provider {
   capabilities = { web: true, images: true, resumes: true }
   #broker: Broker
   #patience: number
-  constructor(broker: Broker, patience = 300_000) {
+  /** The owner's own key, when they gave one. It goes before a sign-in. */ #key: () => string | undefined
+  constructor(broker: Broker, patience = 300_000, key: () => string | undefined = () => undefined) {
     this.#broker = broker
+    this.#key = key
     this.#patience = patience
   }
 
@@ -181,6 +192,8 @@ export class ClaudeProvider implements Provider {
         'CLAUDE_CONFIG_DIR',
       ])
         if (process.env[k]) env[k] = process.env[k]
+      const key = this.#key()
+      if (key) env.ANTHROPIC_API_KEY = key
       return await this.#spawn(
         args,
         env,
@@ -222,7 +235,8 @@ export class ClaudeProvider implements Provider {
       silent = false,
       input = '',
       writing: string | null = null
-    const atWork = new Set<string>(),
+    const writes = new Map<string, string>(),
+      atWork = new Set<string>(),
       watch = setInterval(
         () => {
           if (turn && !atWork.size && Date.now() - heard > this.#patience) {
@@ -335,12 +349,26 @@ export class ClaudeProvider implements Provider {
       }
       for (const b of Array.isArray(m.message?.content) ? m.message.content : []) {
         if (b.type === 'tool_use') atWork.add(b.id)
-        if (b.type === 'tool_result') atWork.delete(b.tool_use_id)
+        if (b.type === 'tool_result') {
+          atWork.delete(b.tool_use_id)
+          // A file counts as written once it is. Said any earlier, the record would name writes that were refused.
+          const did = writes.get(b.tool_use_id)
+          writes.delete(b.tool_use_id)
+          if (did)
+            r.onActivity(
+              b.is_error
+                ? `${did.replace(/^(Wrote|Edited) /, 'Could not write ')}: ${plain(b.content).slice(0, 200)}`.replace(/: $/, '')
+                : did,
+            )
+        }
       }
       if (m.type === 'user' && m.isReplay) taken++
       if (m.type === 'assistant')
         for (const b of m.message?.content ?? []) {
-          if (b.type === 'tool_use' && b.name !== 'StructuredOutput') r.onActivity(describe(b.name, b.input))
+          if (b.type === 'tool_use' && b.name !== 'StructuredOutput') {
+            if (b.name === 'Write' || b.name === 'Edit') writes.set(b.id, describe(b.name, b.input))
+            else r.onActivity(describe(b.name, b.input))
+          }
           if (b.type === 'text' && b.text.trim()) r.onActivity(b.text.trim().slice(0, 600))
         }
       if (m.type === 'rate_limit_event') {
@@ -395,6 +423,10 @@ export class ClaudeProvider implements Provider {
         if (failed && (limited || /usage limit|hit your limit|rate.?limit|overloaded|\b(429|529)\b/i.test(text + errors))) {
           later = true
           return t.no(new CapacityError(text || 'Provider limit reached', limited || Date.now() + 5 * 60000, usage()))
+        }
+        if (failed && isOffline(text || errors)) {
+          later = true
+          return t.no(new CapacityError(NO_CONNECTION, Date.now() + 15_000, usage()))
         }
         if (silent) {
           later = true

@@ -25,7 +25,7 @@ export function toolsFor(d: Door, folder: string): Tool[] {
     {
       name: 'start',
       description:
-        "Hand a change of this repository to Factory. Its own engineer builds it in the background, away from the checkout, while others write hidden tests and review it. It ends as a git branch with a record of what was tried. Use it for work that should be proven or that can go on beside the conversation. It starts from the last commit: uncommitted work is not in it. Returns the id of the work; call wait to follow it. Pass on the user's own words, with everything they said about it.",
+        "Hand a change of this repository to Ptah. Its own engineer builds it in the background, away from the checkout, while others write hidden tests and review it. It ends as a git branch with a record of what was tried. Use it for work that should be proven or that can go on beside the conversation. It starts from the last commit: uncommitted work is not in it. Returns the id of the work; call wait to follow it. Pass on the user's own words, with everything they said about it.",
       input: obj({ request: str('what should change, as the user said it'), folder: str('the repository, if it is not the current one') }, [
         'folder',
       ]),
@@ -33,7 +33,7 @@ export function toolsFor(d: Door, folder: string): Tool[] {
         const c = await productAt(d, a.folder || folder)
         if (!c)
           return {
-            text: 'Factory does not know this repository yet. Taking it in happens once: it reads the code and tries what it does, which takes 5 to 15 minutes of model use. Ask the user whether they want that; then they run: factory add',
+            text: 'Ptah does not know this repository yet. Taking it in happens once: it reads the code and tries what it does, which takes 5 to 15 minutes of model use. Ask the user whether they want that; then they run: factory add',
           }
         const w = await begin(d, c.project.id, a.request),
           id = `${c.project.id}/${w.run}`
@@ -91,7 +91,7 @@ export function toolsFor(d: Door, folder: string): Tool[] {
     },
     {
       name: 'status',
-      description: 'All products that Factory looks after: what is going on, and what waits for the owner.',
+      description: 'All products that Ptah looks after: what is going on, and what waits for the owner.',
       input: obj({}),
       run: async () => {
         const all: ProjectCard[] = (await d.api('GET', '/state')).projects.filter((c: ProjectCard) => !c.project.archived)

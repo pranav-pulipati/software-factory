@@ -1,7 +1,7 @@
 # Extending the workforce
 
 Agents can use your own tools and follow your own guides. Both live in the data directory
-(`~/.local/share/software-factory`) and apply without a restart. `factory extensions` tries each one.
+(`~/.local/share/software-factory`) and apply without a restart. `ptah extensions` tries each one.
 
 ## Tools: MCP servers
 
@@ -22,7 +22,7 @@ Agents can use your own tools and follow your own guides. Both live in the data 
 ```
 
 - `command` runs on your machine as you. `url` must be https, or a server on this machine.
-- `${NAME}` is filled from the environment of `factory serve`, so tokens stay out of the file.
+- `${NAME}` is filled from the environment of `ptah serve`, so tokens stay out of the file.
 - `tools` lists what is lent out. Name only the tools you need: a tool that can write or send does so
   without asking you, and an agent that reads hostile text can be talked into calling it.
 - `roles` defaults to researcher, architect, designer and builder. The roles that judge the work

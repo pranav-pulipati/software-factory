@@ -91,7 +91,7 @@ function gateSays(g: Gate, drawn = true, waits = 0, live = 0): string {
   if (g.id === 'security' && g.state === 'pass')
     return gist(g.detail)
       .replace(/^Secret scan clean/, 'No password or key in the code')
-      .replace('no third-party packages to audit', 'nothing by others in it')
+      .replace('no third-party packages to audit', 'no packages by others')
       .replace(/no known vulnerabilities in dependencies/, 'no known weakness in what it uses')
       .replace('the change was read for security with the rest of it', 'the last change was read for security')
   if (g.id === 'operability')
@@ -132,6 +132,9 @@ function Past({ view }: { view: ProjectView }) {
             <th scope="col">Agents worked</th>
             <th scope="col">Cost</th>
             <th scope="col">Since then</th>
+            <th scope="col">
+              <span className="sr">Go back</span>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -165,6 +168,8 @@ function Past({ view }: { view: ProjectView }) {
                   'Not tried again'
                 )}
                 {v.incidents > 0 && <small>{plural(v.incidents, 'incident')}</small>}
+              </td>
+              <td>
                 {view.releases.some((r) => r.data.version === v.version && r.status === 'previous') && (
                   <Confirm
                     className="quiet"
@@ -213,168 +218,177 @@ export function Overview({ view, issues }: { view: ProjectView; issues: number }
         </p>
       )}
       <ActionError error={error} />
+      {live && (
+        <div className="going">
+          <div className="row">
+            {view.liveUrl && (
+              <a className="key" href={view.liveUrl} target="_blank" rel="noreferrer">
+                <Icon name="open" />
+                Open it
+              </a>
+            )}
+            {!view.liveUrl && !view.command && (
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() =>
+                  void act(async () => {
+                    await post(`/projects/${id}/releases/${live.id}/rollback`)
+                    await refresh()
+                  })
+                }
+              >
+                Start version {live.data.version}
+              </button>
+            )}
+            <a className="key" href={href(id, 'operate', { at: 'settings' })}>
+              {target?.version ? 'Update your server' : 'Put it on your server'}
+            </a>
+          </div>
+          <p>
+            {view.liveUrl || view.command ? 'On this computer' : 'Released, not running,'} since {when(live.created)}
+            {target?.version ? `, and version ${target.version} on ${target.host}` : ''}
+          </p>
+        </div>
+      )}
+      <h3>What was checked</h3>
+      <ul className="gates" aria-label="What was checked">
+        {view.gates
+          .filter((g) => g !== strength)
+          .sort((a, b) => ORDER[a.state] - ORDER[b.state])
+          .map((g) => (
+            <li key={g.id} className={`gate-${g.state}`} title={g.commit ? `Checked at ${short(g.commit)}` : undefined}>
+              <Mark
+                state={
+                  noted(g) || (g.id === 'correctness' && g.state === 'pass' && view.map.counts.unproven + view.map.counts.stale > 0)
+                    ? 'stale'
+                    : g.state === 'pass'
+                      ? 'proven'
+                      : g.state === 'fail'
+                        ? 'refuted'
+                        : 'unproven'
+                }
+                label={false}
+              />
+              <h3>
+                {TICK[g.id]}
+                <span className="sr">, {GATE_STATE[g.state]}</span>
+              </h3>
+              <p>
+                {gateSays(
+                  g,
+                  view.hasDesign,
+                  waits,
+                  view.map.counts.unproven + view.map.counts.stale + view.map.counts.refuted ? 0 : view.map.counts.proven,
+                )}
+              </p>
+              {noted(g) && <small>Not serious enough to hold up a release. It is listed under Issues.</small>}
+            </li>
+          ))}
+      </ul>
       <Past view={view} />
       <div className="overview">
-        <div>
-          <ul className="gates" aria-label="What was checked">
-            {view.gates
-              .filter((g) => g !== strength)
-              .sort((a, b) => ORDER[a.state] - ORDER[b.state])
-              .map((g) => (
-                <li key={g.id} className={`gate-${g.state}`} title={g.commit ? `Checked at ${short(g.commit)}` : undefined}>
-                  <Mark
-                    state={
-                      noted(g) || (g.id === 'correctness' && g.state === 'pass' && view.map.counts.unproven + view.map.counts.stale > 0)
-                        ? 'stale'
-                        : g.state === 'pass'
-                          ? 'proven'
-                          : g.state === 'fail'
-                            ? 'refuted'
-                            : 'unproven'
-                    }
-                    label={false}
-                  />
-                  <h3>
-                    {TICK[g.id]}
-                    <span className="sr">, {GATE_STATE[g.state]}</span>
-                  </h3>
-                  <p>
-                    {gateSays(
-                      g,
-                      view.hasDesign,
-                      waits,
-                      view.map.counts.unproven + view.map.counts.stale + view.map.counts.refuted ? 0 : view.map.counts.proven,
-                    )}
-                  </p>
-                  {noted(g) && <small>Not serious enough to hold up a release. It is listed under Issues.</small>}
-                </li>
-              ))}
-          </ul>
-          {roles.length > 0 && (
-            <section className="told">
-              <h3>What it took</h3>
-              <p className="figure">{money(view.usage.costUsd)}</p>
-              <table className="spent">
-                <thead className="sr">
-                  <tr>
-                    <th scope="col">Role</th>
-                    <th scope="col">Cost</th>
-                    <th scope="col">Sessions</th>
+        {roles.length > 0 && (
+          <section className="told-of">
+            <h3>What it took</h3>
+            <p className="figure">{money(view.usage.costUsd)}</p>
+            <table className="spent">
+              <thead className="sr">
+                <tr>
+                  <th scope="col">Role</th>
+                  <th scope="col">Cost</th>
+                  <th scope="col">Sessions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {roles.map((r) => (
+                  <tr key={r.role}>
+                    <th scope="row">{ROLE[r.role]}</th>
+                    <td>
+                      <i style={{ width: `${Math.max(1.5, (r.costUsd / most) * 100)}%` }} />
+                    </td>
+                    <td>{money(r.costUsd)}</td>
+                    <td>{plural(r.sessions, 'session')}</td>
                   </tr>
-                </thead>
-                <tbody>
-                  {roles.map((r) => (
-                    <tr key={r.role}>
-                      <th scope="row">{ROLE[r.role]}</th>
-                      <td>
-                        <i style={{ width: `${Math.max(1.5, (r.costUsd / most) * 100)}%` }} />
-                      </td>
-                      <td>{money(r.costUsd)}</td>
-                      <td>{plural(r.sessions, 'session')}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {lost > 0 && <small>{plural(lost, 'session')} stopped before reporting a cost, which is not in the total.</small>}
-            </section>
-          )}
-        </div>
-        <div>
-          {live && (
-            <section className="told">
-              <h3>{view.liveUrl || view.command ? 'Live' : 'Released, not running'}</h3>
-              <p className="figure">Version {live.data.version}</p>
-              <p>
-                Since {when(live.created)}
-                {target?.version ? `, and version ${target.version} on ${target.host}` : ''}
-              </p>
-              <div className="row">
-                {view.liveUrl && (
-                  <a className="key" href={view.liveUrl} target="_blank" rel="noreferrer">
-                    <Icon name="open" />
-                    Open it
-                  </a>
-                )}
-                <a className="key" href={href(id, 'operate', { at: 'settings' })}>
-                  {target?.version ? 'Update your server' : 'Put it on your server'}
-                </a>
-              </div>
-            </section>
-          )}
-          {strength && (
-            <section className="told">
-              <h3>Do the tests notice bugs?</h3>
-              {planted > 0 && (
-                <>
-                  <p className="figure">
-                    {caught} of {planted}
-                  </p>
-                  <div
-                    className="faults"
-                    role="img"
-                    aria-label={`${caught} of ${planted} injected bugs were noticed`}
-                    style={{ '--across': Math.min(20, Math.max(12, planted)) } as CSSProperties}
-                  >
-                    {Array.from({ length: Math.min(planted, 80) }, (_, i) => (
-                      <i key={i} className={`pad ${i < (caught / planted) * Math.min(planted, 80) ? 'some' : 'none'}`} />
-                    ))}
-                  </div>
-                </>
-              )}
-              <p>
-                {planted
-                  ? `bugs injected into a copy were noticed${/checks(,.*)?$/.exec(gateSays(strength))?.[1] ?? ''}. This is for information and does not hold up a release.`
-                  : gateSays(strength)}
-              </p>
-              {(
-                [
-                  [
-                    weak,
-                    (n: number) => `${plural(n, 'bug')} no test noticed`,
-                    'The factory strengthens weak tests and adds requirements where there were none. These are what is left.',
-                  ],
-                  [
-                    open,
-                    (n: number) => `${plural(n, 'more bug')} touched nothing that was required`,
-                    'Someone could notice them, but the plan leaves it open. Ask for a change if it matters to you.',
-                  ],
-                ] as const
-              ).map(
-                ([list, title, why]) =>
-                  list.length > 0 && (
-                    <details key={why}>
-                      <summary>{title(list.length)}</summary>
-                      <p className="muted">{why}</p>
-                      {list.map((m) => (
-                        <div key={m.file + m.line}>
-                          <a href={href(id, 'code', { file: m.file, line: m.line })}>
-                            {m.file}, line {m.line}
-                          </a>{' '}
-                          <span className="muted">{m.what.split(';')[0]}</span>
-                          <pre>{`- ${m.before.trim()}\n+ ${m.after.trim()}`}</pre>
-                        </div>
-                      ))}
-                    </details>
-                  ),
-              )}
-              <div className="row">
-                <button
-                  className="key"
-                  disabled={busy || !view.map.counts.proven}
-                  title="Injects bugs into a copy of the product and counts how many the tests notice"
-                  onClick={() =>
-                    void act(async () => {
-                      await post(`/projects/${id}/strength`)
-                      await refresh()
-                    })
-                  }
+                ))}
+              </tbody>
+            </table>
+            {lost > 0 && <small>{plural(lost, 'session')} stopped before reporting a cost, which is not in the total.</small>}
+          </section>
+        )}
+        {strength && (
+          <section className="told-of">
+            <h3>Do the tests notice bugs?</h3>
+            {planted > 0 && (
+              <>
+                <p className="figure">
+                  {caught} of {planted}
+                </p>
+                <div
+                  className="faults"
+                  role="img"
+                  aria-label={`${caught} of ${planted} injected bugs were noticed`}
+                  style={{ '--across': Math.min(20, Math.max(12, planted)) } as CSSProperties}
                 >
-                  {planted ? 'Inject new bugs' : 'Inject bugs into a copy'}
-                </button>
-              </div>
-            </section>
-          )}
-        </div>
+                  {Array.from({ length: Math.min(planted, 80) }, (_, i) => (
+                    <i key={i} className={`pad ${i < (caught / planted) * Math.min(planted, 80) ? 'some' : 'none'}`} />
+                  ))}
+                </div>
+              </>
+            )}
+            <p>
+              {planted
+                ? `bugs injected into a copy were noticed${/checks(,.*)?$/.exec(gateSays(strength))?.[1] ?? ''}. This is for information and does not hold up a release.`
+                : gateSays(strength)}
+            </p>
+            {(
+              [
+                [
+                  weak,
+                  (n: number) => `${plural(n, 'bug')} no test noticed`,
+                  'Ptah strengthens weak tests and adds requirements where there were none. These are what is left.',
+                ],
+                [
+                  open,
+                  (n: number) => `${plural(n, 'more bug')} touched nothing that was required`,
+                  'Someone could notice them, but the plan leaves it open. Ask for a change if it matters to you.',
+                ],
+              ] as const
+            ).map(
+              ([list, title, why]) =>
+                list.length > 0 && (
+                  <details key={why}>
+                    <summary>{title(list.length)}</summary>
+                    <p className="muted">{why}</p>
+                    {list.map((m) => (
+                      <div key={m.file + m.line}>
+                        <a href={href(id, 'code', { file: m.file, line: m.line })}>
+                          {m.file}, line {m.line}
+                        </a>{' '}
+                        <span className="muted">{m.what.split(';')[0]}</span>
+                        <pre>{`- ${m.before.trim()}\n+ ${m.after.trim()}`}</pre>
+                      </div>
+                    ))}
+                  </details>
+                ),
+            )}
+            <div className="row">
+              <button
+                className="key"
+                disabled={busy || !view.map.counts.proven}
+                title="Injects bugs into a copy of the product and counts how many the tests notice"
+                onClick={() =>
+                  void act(async () => {
+                    await post(`/projects/${id}/strength`)
+                    await refresh()
+                  })
+                }
+              >
+                {planted ? 'Inject new bugs' : 'Inject bugs into a copy'}
+              </button>
+            </div>
+          </section>
+        )}
       </div>
     </>
   )

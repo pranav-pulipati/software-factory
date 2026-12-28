@@ -100,7 +100,9 @@ export function Agents({ find, near }: { find: () => void; near: (project: strin
     { data, error, reload } = useLoad<WorkView>('/work', state),
     tree = useRef<HTMLDivElement>(null)
   const cards = new Map<string, ProjectCard>((state?.projects ?? []).map((c) => [c.project.id, c]))
-  const products = (data?.products ?? []).filter((p) => cards.has(p.id)).sort((a, b) => Number(a.resting) - Number(b.resting)),
+  const products = (data?.products ?? [])
+      .filter((p) => cards.has(p.id))
+      .sort((a, b) => Number(a.resting) - Number(b.resting) || (b.runs[0]?.run.updated ?? 0) - (a.runs[0]?.run.updated ?? 0)),
     working = products.filter((p) => p.runs.some(isLive))
   const n = products.reduce((s, p) => s + p.runs.reduce((t, r) => t + r.agents.filter((a) => a.status === 'running').length, 0), 0),
     first = working[0]?.id ?? products[0]?.id ?? null
@@ -111,12 +113,23 @@ export function Agents({ find, near }: { find: () => void; near: (project: strin
   }, [])
   useEffect(() => near(first), [first])
   const busy = products.filter((p) => !p.resting),
+    waits = busy.reduce((s, p) => s + p.runs.filter((r) => r.run.status === 'waiting').length, 0),
     rest = products.filter((p) => p.resting)
   const branches = useBranches(tree, data)
   return (
     <main id="main" tabIndex={-1} className="agents">
       <Top at="agents" find={find} />
-      <h1>{!data ? 'Agents' : n ? `${plural(n, 'agent')} at work` : working.length ? 'The factory is checking' : 'Nobody is at work'}</h1>
+      <h1>
+        {!data
+          ? 'Agents'
+          : n
+            ? `${plural(n, 'agent')} at work`
+            : working.length
+              ? 'Ptah is checking'
+              : waits
+                ? `${plural(waits, 'piece')} of work ${waits === 1 ? 'waits' : 'wait'} for you`
+                : 'Everything is done'}
+      </h1>
       {error && !data && (
         <Problem
           error={error}
@@ -142,7 +155,7 @@ export function Agents({ find, near }: { find: () => void; near: (project: strin
               </g>
             ))}
           </svg>
-          <span className="trunk" data-node="factory" role="img" aria-label="Factory">
+          <span className="trunk" data-node="factory" role="img" aria-label="Ptah">
             <Sign of="factory" />
           </span>
           <ul aria-label="Products">
@@ -170,19 +183,17 @@ export function Agents({ find, near }: { find: () => void; near: (project: strin
       )}
       {rest.length > 0 && (
         <section className="at-rest">
-          <h2>{busy.length ? 'At rest' : 'What was done last'}</h2>
+          <h2>{busy.length ? 'At rest' : 'The last work on each product'}</h2>
           <ul>
-            {rest.map((p) => {
-              const r = p.runs[0]
-              return (
-                <li key={p.id}>
-                  <a className="maker" href={href(p.id)}>
+            {rest.map((p, i) => {
+              const r = p.runs[0],
+                face = (
+                  <a className="for-product" href={href(p.id)} title={`Open ${cards.get(p.id)!.project.name}`}>
                     <Small card={cards.get(p.id)!} />
                     <strong>{cards.get(p.id)!.project.name}</strong>
                   </a>
-                  {r && <Flight r={r} />}
-                </li>
-              )
+                )
+              return <li key={p.id}>{r ? <Flight r={r} face={face} first={!i && !busy.length} /> : face}</li>
             })}
           </ul>
         </section>

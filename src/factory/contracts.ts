@@ -443,6 +443,14 @@ export const OWN_LOOK = obj({
 export const REVIEW = review()
 /** For a reader who also holds the work against the owner's rules. */
 export const REVIEW_BY_RULES = review({ rule: int("number of the owner's rule that it breaks, or 0") })
+const broke = bool('it worked before this change, was not asked to change, and is wrong now; false when it was wrong before as well')
+const seen = bool('you ran a case and saw it go wrong; false for what you only read')
+/** For a reader who tries what it doubts. */
+export const REVIEW_TRIED = review({ seen })
+export const REVIEW_TRIED_BY_RULES = review({ rule: int("number of the owner's rule that it breaks, or 0"), seen })
+/** For a reader who runs what was there before beside what is there now. */
+export const REVIEW_BESIDE = review({ broke, seen })
+export const REVIEW_BESIDE_BY_RULES = review({ rule: int("number of the owner's rule that it breaks, or 0"), broke, seen })
 export const LESSONS = obj({
   lessons: list(
     obj({

@@ -5,10 +5,13 @@ import { createInterface } from 'node:readline'
 import { begin, door, follow, outcome, productAt, settled, working } from './follow.ts'
 import { serveMcp, toolsFor } from './mcp.ts'
 import { createApp, HOME } from './app.ts'
-import { notify } from './server/notify.ts'
+import { desktop, notify, type Send } from './server/notify.ts'
+import { messenger } from './server/connections.ts'
 import { createServer, ownerToken } from './server/server.ts'
 import { Extensions } from './agents/extensions.ts'
 import { fitness } from './server/ready.ts'
+import { keepAwake } from './server/awake.ts'
+import { tunnelTo } from './ops/tunnel.ts'
 import { autostart, startsItself } from './server/autostart.ts'
 
 const PORT = Number(process.env.FACTORY_PORT ?? 4600),
@@ -20,7 +23,7 @@ function take(...known: string[]) {
     odd = on.find((x) => !known.includes(x))
   if (odd)
     throw new Error(
-      `factory ${command} does not know the option ${odd.slice(0, 60)}. ${known.length ? `It knows ${known.join(' and ')}. ` : ''}Put a text with options in it between quotes`,
+      `ptah ${command} does not know the option ${odd.slice(0, 60)}. ${known.length ? `It knows ${known.join(' and ')}. ` : ''}Put a text with options in it between quotes`,
     )
   return { on: (x: string) => on.includes(x), words: rest.filter((x) => !x.startsWith('--')) }
 }
@@ -37,19 +40,19 @@ const here = () => door(base, ownerToken(HOME)),
   api = (method: string, path: string, body?: unknown) => here().api(method, path, body)
 const WINDOW = join(import.meta.dirname, '../window/window.py'),
   PYTHON = '/usr/bin/python3'
-/** Whether this machine can show Factory in a window of its own, through which the desktop is seen. */
+/** Whether this machine can show Ptah in a window of its own, through which the desktop is seen. */
 const windowed = () =>
   !!(process.env['WAYLAND_DISPLAY'] || process.env['DISPLAY']) &&
   existsSync(PYTHON) &&
   existsSync(WINDOW) &&
   spawnSync(PYTHON, ['-I', '-c', 'import PySide6.QtWebEngineWidgets, PySide6.QtNetwork'], { stdio: 'ignore', timeout: 15000 }).status === 0
 /** Opens the control centre at a page of it: in its own window, or else in a browser. */
-function openAt(route: string, browserOnly = false): void {
-  const url = `${base}/#token=${ownerToken(HOME)}&at=${encodeURIComponent(route)}`
+function openAt(route: string, browserOnly = false, at = base, token = ownerToken(HOME)): void {
+  const url = `${at}/#token=${token}&at=${encodeURIComponent(route)}`
   if (!browserOnly && windowed()) {
     // The address holds the token, so it goes in where no list of processes shows it.
     const w = spawn(PYTHON, ['-I', WINDOW, '-'], { detached: true, stdio: ['pipe', 'ignore', 'ignore'] })
-    w.on('error', () => openAt(route, true))
+    w.on('error', () => openAt(route, true, at, token))
     w.stdin.on('error', () => {})
     w.stdin.end(`${url}\n`)
     w.unref()
@@ -64,7 +67,7 @@ const commands: Record<string, () => Promise<void>> = {
   async serve() {
     const lock = join(HOME, 'pid'),
       pid = existsSync(lock) ? Number(readFileSync(lock, 'utf8')) : 0
-    if (pid && pid !== process.pid && alive(pid)) throw new Error(`Factory is already running (process ${pid}). Open it with: factory open`)
+    if (pid && pid !== process.pid && alive(pid)) throw new Error(`Ptah is already running (process ${pid}). Open it with: ptah open`)
     const app = await createApp(),
       token = ownerToken(HOME),
       web = createServer(app, token, PORT)
@@ -79,7 +82,12 @@ const commands: Record<string, () => Promise<void>> = {
     let looking = false
     const file = join(HOME, 'config.json'),
       quiet = existsSync(file) && JSON.parse(readFileSync(file, 'utf8')).notify === false,
-      unnotify = quiet ? () => {} : notify(app, openAt)
+      away = messenger(app, app.ops.vault),
+      both: Send = (...x) => {
+        away(...x)
+        return quiet ? undefined : desktop(...x)
+      },
+      unnotify = notify(app, openAt, both)
     setInterval(() => {
       if (!looking) {
         looking = true
@@ -93,19 +101,19 @@ const commands: Record<string, () => Promise<void>> = {
       if (!abroad) {
         abroad = true
         app.factory.orders.tick()
-        void app.factory.github.look().finally(() => {
+        void Promise.all([app.factory.github.look(), app.factory.linear.look()]).finally(() => {
           abroad = false
         })
       }
     }, 60_000).unref()
-    console.log(
-      `Factory is running at ${base}${n ? `. Resumed ${n} interrupted ${n === 1 ? 'run' : 'runs'}` : ''}.\nOpen it with: factory open`,
-    )
+    console.log(`Ptah is running at ${base}${n ? `. Resumed ${n} interrupted ${n === 1 ? 'run' : 'runs'}` : ''}.\nOpen it with: ptah open`)
+    const sleepy = keepAwake(app.store)
     let closing = false
     const stop = async () => {
       if (closing) return
       closing = true
       unnotify()
+      sleepy()
       web.close()
       await app.close()
       rmSync(lock, { force: true })
@@ -114,9 +122,32 @@ const commands: Record<string, () => Promise<void>> = {
     process.on('SIGINT', stop)
     process.on('SIGTERM', stop)
   },
+  /** With a server: the Ptah that runs there, for as long as this command does. */
   async open() {
-    await api('GET', '/state')
-    openAt('')
+    const {
+      words: [host, port],
+    } = take()
+    if (!host) {
+      await api('GET', '/state')
+      openAt('')
+      return
+    }
+    const n = Number(port ?? PORT),
+      at = `http://127.0.0.1:${n}`,
+      t = await tunnelTo(host, n, async (token) => {
+        const { projects } = await door(at, token).api('GET', '/state')
+        return projects.flatMap((c: any) => Number(/^http:\/\/127\.0\.0\.1:(\d+)/.exec(c.liveUrl ?? '')?.[1] ?? 0) || [])
+      })
+    for (const s of ['SIGINT', 'SIGTERM'] as const)
+      process.on(s, () => {
+        t.close()
+        process.exit(0)
+      })
+    openAt('', false, at, t.token)
+    console.log(`This is the Ptah on ${host}. Its work goes on there without this window or this computer. Ctrl+C ends the connection.`)
+    await t.over
+    t.close()
+    throw new Error(`The connection to ${host} ended`)
   },
   async new() {
     const { on, words } = take('--autonomous', '--research'),
@@ -151,7 +182,7 @@ const commands: Record<string, () => Promise<void>> = {
     const { words } = take(),
       request = words.join(' ').trim(),
       d = here()
-    if (!request) throw new Error('Say what should change: factory do "what you want"')
+    if (!request) throw new Error('Say what should change: ptah do "what you want"')
     const stop = new AbortController()
     let at = await productAt(d, '.'),
       now: { project: string; run: string } | null = null
@@ -161,7 +192,7 @@ const commands: Record<string, () => Promise<void>> = {
     }
     process.on('SIGINT', () => {
       stop.abort()
-      console.log(`\nThe work goes on without this window.${now ? ` See it with: factory open, or stop it there` : ''}`)
+      console.log(`\nThe work goes on without this window.${now ? ` See it with: ptah open, or stop it there` : ''}`)
       process.exit(0)
     })
     const typed = process.stdin.isTTY ? createInterface({ input: process.stdin }) : null
@@ -176,7 +207,7 @@ const commands: Record<string, () => Promise<void>> = {
         .catch((e) => console.log(`          ${e.message}`))
     })
     if (!at) {
-      console.log('Factory does not know this repository yet. It reads it once, which takes 5 to 15 minutes; then it starts on the change.')
+      console.log('Ptah does not know this repository yet. It reads it once, which takes 5 to 15 minutes; then it starts on the change.')
       let top = resolve('.')
       while (!existsSync(join(top, '.git')) && top !== '/') top = resolve(top, '..')
       const p = (await d.api('POST', '/projects', { path: top, autonomy: 'guided' })).id,
@@ -205,7 +236,7 @@ const commands: Record<string, () => Promise<void>> = {
       } = take(),
       d = here(),
       at = await productAt(d, '.')
-    if (!at) throw new Error('Factory does not know this repository')
+    if (!at) throw new Error('Ptah does not know this repository')
     const p = at.project.id,
       all: any[] = (await d.api('GET', `/projects/${p}`)).changes,
       x = change ? all.find((c) => c.id === change) : all.filter((c) => c.status === 'delivered').at(-1)
@@ -258,19 +289,19 @@ const commands: Record<string, () => Promise<void>> = {
       console.log('Nothing is waiting for you')
       return
     }
-    console.log(on('--yes') ? '\nApproved' : `\nAccept with: factory approve ${p} --yes`)
+    console.log(on('--yes') ? '\nApproved' : `\nAccept with: ptah approve ${p} --yes`)
   },
   async autostart() {
     const {
       words: [what],
     } = take()
-    if (what && what !== 'on' && what !== 'off') throw new Error('Say on or off: factory autostart on')
+    if (what && what !== 'on' && what !== 'off') throw new Error('Say on or off: ptah autostart on')
     console.log(
       what
         ? autostart(what === 'on', join(import.meta.dirname, 'cli.ts'))
         : startsItself()
-          ? 'Factory starts when you sign in.'
-          : 'Factory does not start by itself. Change it with: factory autostart on',
+          ? 'Ptah starts when you sign in.'
+          : 'Ptah does not start by itself. Change it with: ptah autostart on',
     )
   },
   async extensions() {
@@ -293,7 +324,7 @@ const commands: Record<string, () => Promise<void>> = {
   },
   async help() {
     console.log(
-      'factory serve                                  run the factory\nfactory open                                   open the interface\nfactory new "idea" [--autonomous] [--research]  start a product\nfactory extensions                              check your MCP servers and guides\nfactory add [folder]                           bring in an existing repository\nfactory status                                 what is happening\nfactory do "request"                            ask for a change to the repository you are in, and stay with it\nfactory mcp                                     let Claude Code or an editor hand work to Factory: claude mcp add factory -- factory mcp\nfactory take-back [change]                      undo the newest finished change of this repository, with its requirements\nfactory change <project> "request"              ask for a change; several can be under way at once\nfactory claims <project>                       what it promises, and what is proven\nfactory approve <project> [--yes]              see what is waiting for you, and accept it\nfactory deploy <project> <ssh host> [port]     put the live version on your server, as a container\nfactory autostart on|off                       start Factory and your live products when you sign in\nfactory doctor                                 check this machine',
+      'ptah serve                                  run the factory\nptah open                                   open the interface\nptah open <ssh host> [port]                 open the Ptah that runs on your server\nptah new "idea" [--autonomous] [--research]  start a product\nptah extensions                              check your MCP servers and guides\nptah add [folder]                           bring in an existing repository\nptah status                                 what is happening\nptah do "request"                            ask for a change to the repository you are in, and stay with it\nptah mcp                                     let Claude Code or an editor hand work to Ptah: claude mcp add ptah -- ptah mcp\nptah take-back [change]                      undo the newest finished change of this repository, with its requirements\nptah change <project> "request"              ask for a change; several can be under way at once\nptah claims <project>                       what it promises, and what is proven\nptah approve <project> [--yes]              see what is waiting for you, and accept it\nptah deploy <project> <ssh host> [port]     put the live version on your server, as a container\nptah autostart on|off                       start Ptah and your live products when you sign in\nptah doctor                                 check this machine',
     )
   },
 }

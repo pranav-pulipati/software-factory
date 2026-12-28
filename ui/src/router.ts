@@ -6,7 +6,8 @@ export type ViewName = (typeof VIEWS)[number]
 
 /** The places outside a product. */
 export const HALLS = ['home', 'inbox', 'agents', 'time', 'how'] as const
-export type Hall = (typeof HALLS)[number]
+/** The account is reached from the foot of the sidebar and is not one of the five. */
+export type Hall = (typeof HALLS)[number] | 'account'
 
 export interface Route {
   project: string | null
@@ -35,7 +36,7 @@ function parse(hash: string): Route {
     run: q.get('run'),
     session: q.get('session'),
     at: q.get('at'),
-    hall: HALLS.find((h) => h === p) ?? 'home',
+    hall: p === 'account' ? p : (HALLS.find((h) => h === p) ?? 'home'),
   }
 }
 
@@ -58,8 +59,18 @@ const subscribe = (l: () => void) => {
     // In the same way a promise grows from its picture into its recording, and goes back into it.
     const promise = from === to && was.view === 'promises' && next.view === 'promises' && !was.claim !== !next.claim
     if (promise) watched = was.claim ?? next.claim
-    if ((from === to && !promise) || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return l()
-    if (from && !promise) opened = from
+    const page = from === to && !promise && (was.view !== next.view || was.hall !== next.hall)
+    if ((from === to && !promise && !page) || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches)
+      return l()
+    if (from && !promise && !page) opened = from
+    // The pages stand in an order, and going down in it moves down.
+    document.documentElement.dataset['turn'] = !page
+      ? 'into'
+      : (from
+            ? VIEWS.indexOf(next.view) - VIEWS.indexOf(was.view)
+            : (HALLS as readonly Hall[]).indexOf(next.hall) - (HALLS as readonly Hall[]).indexOf(was.hall)) > 0
+        ? 'down'
+        : 'up'
     if (promise)
       for (const e of document.querySelectorAll<HTMLElement>('.moment')) e.classList.toggle('grows', e.dataset['claim'] === watched)
     // Going on before a movement has ended cuts it short, which is no error.

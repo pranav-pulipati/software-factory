@@ -288,3 +288,11 @@ test('work that stopped says what was not met and what the test saw, in the word
   const other = stopped('The disk is full\n- 0 bytes left')
   assert.deepEqual(other, { why: 'The disk is full', points: ['0 bytes left'], tried: 0 })
 })
+
+test('a line that no test used is said in the few words beside a recommendation, wherever it is', async () => {
+  const { shortDoubt } = await import('../src/server/inbox.ts')
+  assert.equal(shortDoubt([], 0, 1), '1 untested line')
+  assert.equal(shortDoubt([], 2, 3), '3 untested lines, and 2 small design flaws found')
+  assert.equal(shortDoubt([], 0, 0, 2), '2 known faults still open')
+  assert.equal(shortDoubt([], 0), '')
+})

@@ -4,7 +4,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { totalmem } from 'node:os'
 import { join } from 'node:path'
 import type { Store } from '../kernel/store.ts'
-import type { CapacityView, Role, Station } from '../kernel/types.ts'
+import type { Limits, CapacityView, Role, Station } from '../kernel/types.ts'
 import { Parked, type StepInfo } from '../engine/engine.ts'
 import { AgentError, CapacityError, Inbox, type Provider, type Tool } from '../agents/provider.ts'
 import { Extensions } from '../agents/extensions.ts'
@@ -91,6 +91,9 @@ const added = (ways: Ways, role: Role) => {
     : ''
 }
 
+/** How a message begins that tells of a limit the owner set. */
+export const LIMIT = 'Your limit'
+
 /** Runs agents: picks the model, limits concurrency, records usage and activity, respects capacity. */
 export class Workforce {
   #store: Store
@@ -117,6 +120,26 @@ export class Workforce {
   capacity(): CapacityView | null {
     const c = this.#store.setting<CapacityView | null>('capacity', null)
     return c && c.resetsAt > Date.now() ? c : null
+  }
+  limits(): Limits {
+    return { day: null, work: null, ...this.#store.setting<Partial<Limits>>('limits', {}) }
+  }
+  /**
+   * The owner's limits hold before somebody begins, and never for whoever is called by an agent at work: a builder whose
+   * reviewer is refused would hand in what nobody looked at. So what is under way is finished with all its tests.
+   */
+  #within(run: string) {
+    const l = this.limits(),
+      used = (where: string, x: string | number) =>
+        Number(this.#store.get(`SELECT coalesce(sum(cost),0) c FROM sessions WHERE ${where}`, x)!.c)
+    if (this.#serving.getStore()) return
+    if (l.work !== null && used('run=?', run) >= l.work)
+      throw new Parked(`${LIMIT} for one piece of work, $${l.work.toFixed(2)}, is reached`, Date.now() + 365 * 86400_000)
+    const now = new Date(),
+      today = new Date(now.getFullYear(), now.getMonth(), now.getDate()),
+      tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+    if (l.day !== null && used('started>=?', today.getTime()) >= l.day)
+      throw new Parked(`${LIMIT} for a day, $${l.day.toFixed(2)}, is reached`, tomorrow.getTime())
   }
   /** Somebody else is signed in now: what was known about the plan no longer holds, and what agents that began before still report is about the old one. */
   forgetCapacity() {
@@ -204,6 +227,7 @@ export class Workforce {
       { provider, model, effort, spec, fit: fitted } = this.route(a.project, a.role, a.facts, a.spec)
     if (provider.name === 'claude' && cap && cap.fiveHour >= CAPACITY_CEILING)
       throw new Parked('The model plan is nearly used up', cap.resetsAt)
+    this.#within(a.info.run)
     // A missing folder would otherwise look as if the program were missing. Whoever reads no files only needs a place to stand.
     if (a.files === 'none') mkdirSync(a.cwd, { recursive: true })
     else if (!existsSync(a.cwd)) throw new Error(`The workspace of the ${a.role} is missing: ${a.cwd}`)

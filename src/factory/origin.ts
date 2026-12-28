@@ -2,6 +2,7 @@ import { execFile, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { TaskData } from '../kernel/types.ts'
+import type { StepInfo } from '../engine/engine.ts'
 import { Part, slug } from './place.ts'
 
 /** Runs a program of the owner in their repository, as them. */
@@ -11,6 +12,12 @@ export const host = (cwd: string, cmd: string, args: string[], timeout = 120_000
       e ? no(new Error(`${cmd} ${args[0]}: ${(err || e.message).trim().slice(0, 800)}`)) : ok(out.trim()),
     ),
   )
+interface Tried {
+  title: string
+  held: boolean
+  own: boolean
+  before?: boolean
+}
 /** Where the owner works: their editor, their own repository, branches and pull requests. What they change there is taken in. */
 export class Origin extends Part {
   /** Opens the owner's editor on the code. What is saved or committed there is taken in by \`follow\`. */
@@ -31,12 +38,91 @@ export class Origin extends Part {
     })
     return { path }
   }
-  /** Puts verified work into the owner's repository as a new branch. */
-  async deliverBranch(p: string, sha: string, change: string | undefined, run: string) {
+  /** Builds a commit and tries every requirement on it, without a record in the product. The factory gives this. */
+  tryAt: (p: string, sha: string, info: StepInfo) => Promise<{ passed: string[]; failed: string[] } | null> = async () => null
+  /** Work alone, on top of `base` and tried as it is there; null when it needs more than that. `on`: the branch it goes on with, which is then a merge. */
+  async #apart(
+    p: string,
+    name: string,
+    base: string,
+    commits: string[],
+    own: Set<string>,
+    others: { data: TaskData }[],
+    info: StepInfo,
+    on?: { tip: string; message: string },
+  ): Promise<{ sha: string; tried: Tried[] } | null> {
+    const repo = this.repo(p),
+      alone = await repo.alone(name, base, commits),
+      sha = alone && on ? await repo.joined(alone, [on.tip, base], on.message) : alone,
+      r = sha ? await this.tryAt(p, sha, info) : null,
+      known = this.place.excused(p),
+      elsewhere = new Set(others.flatMap((t) => t.data.claims).filter((id) => !own.has(id))),
+      title = (id: string) => this.store.node(p, id)!.title
+    if (!sha || !r || !r.failed.every((id) => elsewhere.has(id) || known.has(id))) return null
+    return {
+      sha,
+      tried: [
+        ...r.passed.map((id) => ({ title: title(id), held: true, own: own.has(id) })),
+        ...r.failed.filter((id) => !elsewhere.has(id)).map((id) => ({ title: title(id), held: false, own: own.has(id), before: true })),
+      ],
+    }
+  }
+  /** Whether a delivered branch lacks commits that the owner's branch has by now. */
+  async behind(p: string, commit: string) {
+    const base = this.source(p)!.base
+    return !!base && !(await this.repo(p).holds(commit, base))
+  }
+  /**
+   * Brings a pull request up to date that conflicts with what was merged since: its own work is put on the owner's branch as it is
+   * now, tried there, and added to the pull request as an ordinary merge. Nothing is forced, and nothing is pushed that does not hold.
+   */
+  async refresh(p: string, change: string, info: StepInfo): Promise<{ commit: string | null }> {
     const s = this.source(p)!,
+      repo = this.repo(p),
+      node = this.store.node<{ branch: string; commit: string }>(p, change)!,
+      { branch, commit } = node.data,
+      changes = this.store.nodes<{ branch?: string; merged?: number }>(p, 'change'),
+      line = changes.filter((c) => c.data.branch === branch),
+      all = this.store.nodes<TaskData>(p, 'task'),
+      tasks = all.filter((t) => line.some((c) => t.id.startsWith(`${c.id}.`))),
+      commits = (await repo.between(s.base, 'main')).filter((c) => tasks.some((t) => t.data.commit === c)),
+      own = new Set(tasks.flatMap((t) => t.data.claims)),
+      others = all.filter((t) => !tasks.includes(t))
+    // Whoever added something to the branch themselves is not overruled.
+    if (!commits.length || (await repo.tip(s.path, branch).catch(() => '')) !== commit) return { commit: null }
+    const on = { tip: commit, message: `Bring in ${s.branch}` },
+      name = `refresh-${change}`
+    let r = await this.#apart(p, name, s.base, commits, own, others, info, on),
+      carries: string[] = []
+    if (!r) {
+      // It needs work that is not merged yet either: what came before it goes along, as it did when the branch was sent.
+      const held = await repo.between(s.base, commits.at(-1)!),
+        merged = new Set(changes.filter((c) => c.data.merged).flatMap((c) => [c.id, c.data.branch ?? ''])),
+        open = changes.filter((c) => !merged.has(c.id) && !merged.has(c.data.branch ?? '-') && c.status === 'delivered'),
+        along = others.filter((t) => open.some((c) => t.id.startsWith(`${c.id}.`)) && held.includes(t.data.commit ?? '')),
+        rest = others.filter((t) => !along.includes(t)),
+        both = held.filter((c) => commits.includes(c) || along.some((t) => t.data.commit === c))
+      if (along.length) r = await this.#apart(p, name, s.base, both, own, rest, info, on)
+      carries = [...new Set(along.map((t) => t.id.split('.')[0]!))]
+    }
+    if (!r || !(await repo.extend(s.path, branch, r.sha, []))) return { commit: null }
+    await this.pushAgain(p, branch)
+    this.store.setStatus(p, change, node.status, { commit: r.sha, tried: r.tried, pushed: r.sha, carries }, 'factory', info.run)
+    this.store.emit(p, 'change.refreshed', { branch, commit: r.sha, change }, 'factory', info.run)
+    return { commit: r.sha }
+  }
+  /**
+   * Puts verified work into the owner's repository as a branch. Where other work came in between that is not part of it, this
+   * work alone is put on what it belongs to and tried again there. Only when it does not hold by itself do the others come along,
+   * and then they are named.
+   */
+  async deliverBranch(p: string, sha: string, change: string | undefined, info: StepInfo) {
+    const s = this.source(p)!,
+      repo = this.repo(p),
       node = change ? this.store.node(p, change) : undefined
     // The planner's title says what was done. Without a planner the change was given a name, and its task only has how the request begins.
-    const tasks = this.store.nodes<TaskData>(p, 'task').filter((t) => change && t.id.startsWith(`${change}.`)),
+    const all = this.store.nodes<TaskData>(p, 'task'),
+      tasks = all.filter((t) => change && t.id.startsWith(`${change}.`)),
       name = tasks.length === 1 && !(node && tasks[0]!.data.direct) ? tasks[0]!.title : (node?.title ?? 'work')
     // What goes on with a pull request goes onto its branch, unless something else would come along.
     const before = (id: string | undefined) =>
@@ -44,30 +130,58 @@ export class Origin extends Part {
       onto = before(change),
       line = new Set([change])
     for (let x = onto; x && !line.has(x.change); x = before(x.change)) line.add(x.change)
-    const all = this.store.nodes<TaskData>(p, 'task'),
-      mine = all.filter((t) => [...line].some((x) => x && t.id.startsWith(`${x}.`))),
-      others = all.filter((t) => !mine.includes(t)).flatMap((t) => t.data.commit ?? [])
-    const added = !!onto && (await this.repo(p).extend(s.path, onto.branch, sha, others)),
-      branch = added ? onto.branch : await this.repo(p).send(s.path, `factory/${slug(name)}`, sha)
+    const mine = all.filter((t) => [...line].some((x) => x && t.id.startsWith(`${x}.`))),
+      others = all.filter((t) => !mine.includes(t)),
+      theirs = others.flatMap((t) => t.data.commit ?? []),
+      own = new Set(mine.flatMap((t) => t.data.claims)),
+      known = this.place.excused(p)
+    let added = !!onto && (await repo.extend(s.path, onto.branch, sha, theirs)),
+      carries: string[] = [],
+      tried: Tried[] | null = null
+    if (!added) {
+      const base = onto ? await repo.tip(s.path, onto.branch).catch(() => '') : s.base,
+        come = base ? await repo.between(base, sha) : [],
+        with_ = others.filter((t) => t.data.commit && come.includes(t.data.commit)),
+        commits = come.filter((c) => tasks.some((t) => t.data.commit === c))
+      if (commits.length && (onto || with_.length)) {
+        const apart = await this.#apart(p, `alone-${change}`, base, commits, own, with_, info)
+        if (apart) {
+          sha = apart.sha
+          tried = apart.tried
+          added = !!onto && (await repo.extend(s.path, onto.branch, sha, []))
+        }
+      }
+      if (!tried) carries = [...new Set(with_.map((t) => t.id.split('.')[0]!))].filter((id) => !line.has(id))
+    }
+    const branch = added ? onto!.branch : await repo.send(s.path, `ptah/${slug(name)}`, sha)
     // What was tried on exactly this commit, kept with the change: the product goes on, this branch does not.
-    const own = new Set(mine.flatMap((t) => t.data.claims)),
-      excused = this.place.excused(p),
-      old = (id: string) => excused.has(id)
-    const tried = this.store
+    tried ??= this.store
       .productMap(p)
       .capabilities.flatMap((x) => x.claims)
-      .filter((x) => x.evidence && (x.evidence.commit === sha || old(x.id)))
-      .map((x) => ({ title: x.title, held: x.evidence!.pass, own: own.has(x.id), ...(x.evidence!.commit === sha ? {} : { before: true }) }))
+      .filter((x) => x.evidence && (x.evidence.commit === sha || known.has(x.id)))
+      .map((x) => ({
+        title: x.title,
+        held: x.evidence!.pass,
+        own: own.has(x.id),
+        ...(x.evidence!.commit === sha ? {} : { before: true }),
+      }))
     if (node)
       this.store.setStatus(
         p,
         node.id,
         node.status,
-        { branch, commit: sha, tried, ...(added ? { pullRequest: onto.url } : {}) },
+        {
+          branch,
+          commit: sha,
+          tried,
+          carries,
+          along: carries.map((id) => this.store.node(p, id)?.title ?? id),
+          ...(added ? { pullRequest: onto!.url } : {}),
+        },
         'factory',
-        run,
+        info.run,
       )
-    this.store.emit(p, 'change.sent', { branch, commit: sha, change: change ?? null }, 'factory', run)
+    this.store.emit(p, 'change.sent', { branch, commit: sha, change: change ?? null }, 'factory', info.run)
   }
   /** Pushes with the owner's own git, credentials and settings. */
   async #push(p: string, branch: string, alone: boolean) {
@@ -108,6 +222,8 @@ export class Origin extends Part {
         commit?: string
         pullRequest?: string
         issue?: { number: number }
+        along?: string[]
+        onto?: { url: string }
         tried?: {
           title: string
           held: boolean
@@ -126,10 +242,20 @@ export class Origin extends Part {
     const text = [
       node.data.issue ? `Closes #${node.data.issue.number}` : '',
       node.data.request,
+      node.data.onto ? `This goes on with ${node.data.onto.url}.` : '',
+      node.data.along?.length
+        ? `It does not work without other work that is not merged yet, so this branch holds that too: ${node.data.along.map((t) => `"${t}"`).join(', ')}.`
+        : '',
       mine.length ? `### What this change makes true\n${mine.map(line).join('\n')}` : '',
-      rest.length ? `### Everything else that was checked\n${rest.map(line).join('\n')}` : '',
+      // What still holds is one line, unless something in it does not.
+      rest.length
+        ? `<details${rest.some((x) => !x.held) ? ' open' : ''}>\n<summary>Everything else that was checked: ${rest.filter((x) => x.held).length} of ${rest.length} proven</summary>\n\n${rest.map(line).join('\n')}\n\n</details>`
+        : '',
       tried.length
         ? `Every "proven" line was checked from outside against a clean build of commit ${node.data.commit?.slice(0, 10)}, by a check its author did not see.`
+        : '',
+      this.store.project(p)?.settings.github
+        ? 'To have something put right here, ask for changes in a review, or write a comment that begins with `/ptah`.'
         : '',
     ]
       .filter(Boolean)

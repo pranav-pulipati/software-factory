@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process'
 import { createWriteStream, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { clear, unlock, writeInside } from '../sandbox/confine.ts'
+import { clear, readInside, unlock, writeInside } from '../sandbox/confine.ts'
 import type { Commit } from '../kernel/types.ts'
 
 /** Kinds of file that are always shown and searched as text, whatever bytes they hold. */
@@ -12,6 +12,66 @@ const TEXT =
 /** Wins over every .gitattributes in the tree: contents cannot hide themselves from a diff, or be left out of or altered in an export. */
 const ATTRIBUTES = `* !diff -export-ignore -export-subst -ident\n${TEXT.map((x) => `*.${x} diff\n`).join('')}`
 const zero = (s: string) => s.split('\0').filter(Boolean)
+
+/** What was put into `base` at one place to make `to`, and where; null when anything else happened. */
+function insertion(base: string[], to: string[]) {
+  const more = to.length - base.length
+  let at = 0
+  while (at < base.length && base[at] === to[at]) at++
+  return more > 0 && base.slice(at).every((x, n) => x === to[at + more + n]) ? { at, added: to.slice(at, at + more) } : null
+}
+/** Puts words that were added to a line where the same neighbours are in another version of it; null when that is no single place. */
+function amongWords(ours: string, base: string, theirs: string): string | null {
+  const words = (s: string) => s.match(/\w+|\s+|[^\w\s]/g) ?? [],
+    [o, b, t] = [words(ours), words(base), words(theirs)],
+    put = insertion(b, t)
+  if (!put) return null
+  // The same addition can be read in several ways: ", b" after "a", or "b, " before "c". Each may have its neighbour here.
+  const ways = [put]
+  for (let { at, added } = put; at > 0 && b[at - 1] === added.at(-1);)
+    ways.push({ at: --at, added: (added = [added.at(-1)!, ...added.slice(0, -1)]) })
+  let best = { score: 3, text: '', only: false }
+  for (const w of ways)
+    for (let at = 1; at < o.length; at++) {
+      let left = 0,
+        right = 0
+      while (left < Math.min(at, w.at) && o[at - 1 - left] === b[w.at - 1 - left]) left++
+      while (at + right < o.length && w.at + right < b.length && o[at + right] === b[w.at + right]) right++
+      const score = left + right + (left && right ? 1000 : 0),
+        text = [...o.slice(0, at), ...w.added, ...o.slice(at)].join('')
+      if (score < best.score || (score === best.score && text === best.text)) continue
+      best = { score, text, only: score > best.score || !best.text }
+    }
+  return best.only ? best.text : null
+}
+/**
+ * Settles a conflict between two pieces of work where this one only added something at one place: that is put in, and nothing
+ * that the other one brought. Null when anything was changed or taken away, which nobody can settle by looking.
+ */
+export function onlyAdded(text: string): string | null {
+  const out: string[] = []
+  let ours: string[] | null = null,
+    base: string[] | null = null,
+    theirs: string[] | null = null,
+    met = false
+  for (const l of text.split('\n')) {
+    if (/^<{7} /.test(l) && !ours) ours = []
+    else if (/^\|{7}( |$)/.test(l) && ours && !base) base = []
+    else if (/^={7}$/.test(l) && base && !theirs) theirs = []
+    else if (/^>{7} /.test(l) && ours && base && theirs) {
+      const lines = insertion(base, theirs)
+      if (lines) out.push(...(lines.at ? [...ours, ...lines.added] : [...lines.added, ...ours]))
+      else {
+        const line = ours.length === 1 && base.length === 1 && theirs.length === 1 ? amongWords(ours[0]!, base[0]!, theirs[0]!) : null
+        if (line === null) return null
+        out.push(line)
+      }
+      ours = base = theirs = null
+      met = true
+    } else (theirs ?? base ?? ours ?? out).push(l)
+  }
+  return met && !ours ? out.join('\n') : null
+}
 
 /**
  * Git for repositories whose contents are untrusted. Git can be made to run programs named in
@@ -89,7 +149,7 @@ export class Repo {
     ]
   }
   #raw(args: string[], dir: string, gitDir: string, author?: string, binds?: string[]): Promise<string> {
-    const [name, email] = (author ?? 'Factory <factory@localhost>').replace('>', '').split(' <')
+    const [name, email] = (author ?? 'Ptah <ptah@localhost>').replace('>', '').split(' <')
     return new Promise((ok, no) =>
       execFile(
         '/usr/bin/bwrap',
@@ -246,19 +306,55 @@ export class Repo {
     await this.#fetch(source, branch, 'refs/heads/main')
     await this.main(['reset', '-q', '--hard', 'main'])
   }
+  /** The lines that lie between two commits, without where they are: the same work has the same ones wherever it was put. */
+  async #lines(from: string, to: string) {
+    const out = await this.main(['diff', '--no-renames', '--no-color', '-U0', from, to])
+    return out
+      .split('\n')
+      .filter((l) => /^[-+]/.test(l))
+      .join('\n')
+  }
+  /**
+   * What was sent alone is the same work as here in other commits. Once the owner has merged it, git is told so, or it would see a
+   * conflict with what was built on it since. A host that squashes makes one new commit of it, which is known by its lines.
+   */
+  async #ownBack() {
+    const refs = async (...how: string[]) =>
+        (await this.main(['for-each-ref', '--format=%(objectname)', ...how, 'refs/sent'])).split('\n').filter(Boolean),
+      had = (sha: string) => this.main(['merge', '-q', '-s', 'ours', '--no-edit', '-m', 'Sent before', sha])
+    for (const sha of await refs('--merged=upstream')) if (!(await this.holds('main', sha))) await had(sha)
+    const single = (await this.main(['rev-list', '--reverse', '--first-parent', '--no-merges', '--max-count=200', 'main..upstream']))
+      .split('\n')
+      .filter(Boolean)
+    if (!single.length) return
+    const sent = new Set<string>()
+    for (const sha of await refs('--no-merged=upstream')) {
+      const base = await this.main(['merge-base', sha, 'upstream']).catch(() => '')
+      if (base) sent.add(await this.#lines(base.trim(), sha))
+    }
+    sent.delete('')
+    if (sent.size)
+      for (const sha of single) {
+        const before = await this.main(['rev-parse', '--verify', '-q', `${sha}^`]).catch(() => '')
+        if (!before || !sent.has(await this.#lines(before.trim(), sha))) continue
+        await this.main(['merge', '-q', '--no-edit', '-m', 'Bring in what came before', before.trim()])
+        await had(sha)
+      }
+  }
   /** Brings in what the owner committed since. Returns the files that changed. */
   async sync(source: string, branch: string): Promise<string[]> {
     return this.exclusive(async () => {
       const before = await this.head()
       await this.#fetch(source, branch, 'refs/heads/upstream')
       try {
+        await this.#ownBack()
         await this.main(['merge', '-q', '--no-edit', '-m', `Bring in ${branch}`, 'upstream'])
       } catch (e) {
         const files = zero(await this.main(['diff', '--name-only', '-z', '--diff-filter=U']))
         await this.main(['merge', '--abort']).catch(() => {})
         throw files.length
           ? new Error(
-              `Your branch ${branch} and the work here changed the same lines in: ${files.join(', ')}. Merge the delivered branch into yours and commit; the rest happens by itself. If you do not want that branch, take its change back first: factory take-back`,
+              `Your branch ${branch} and the work here changed the same lines in: ${files.join(', ')}. Merge the delivered branch into yours and commit; the rest happens by itself. If you do not want that branch, take its change back first: ptah take-back`,
             )
           : e
       }
@@ -267,6 +363,7 @@ export class Repo {
   }
   /** Creates a branch in the owner's repository. Never moves one that exists, and runs none of its hooks. */
   async send(source: string, wanted: string, sha: string): Promise<string> {
+    await this.main(['update-ref', `refs/sent/${sha}`, sha])
     const binds = ['--bind', join(source, '.git'), join(source, '.git')]
     // A branch called "factory" leaves no room for "factory/...".
     if (
@@ -307,6 +404,45 @@ export class Repo {
       return branch
     }
   }
+  /** These commits alone, on top of `base`: the new commit, or null when they need what lies between. */
+  async alone(name: string, base: string, commits: string[]): Promise<string | null> {
+    await this.close(name)
+    await this.main(['worktree', 'add', '-q', '--detach', this.dir(name), base])
+    try {
+      for (const c of commits)
+        await this.tree(name, ['-c', 'merge.conflictStyle=diff3', 'cherry-pick', '--allow-empty', '--keep-redundant-commits', c]).catch(
+          async (e) => {
+            const files = zero(await this.tree(name, ['diff', '--name-only', '-z', '--diff-filter=U']))
+            if (!files.length) throw e
+            for (const f of files) {
+              const text = onlyAdded(readInside(this.dir(name), f).toString('utf8'))
+              if (text === null) throw e
+              writeInside(this.dir(name), f, text)
+            }
+            await this.tree(name, ['add', '--', ...files.map((f) => `:(literal)${f}`)])
+            await this.tree(name, ['-c', 'core.editor=true', 'cherry-pick', '--continue'])
+          },
+        )
+      const sha = (await this.tree(name, ['rev-parse', 'HEAD'])).trim()
+      // Kept under a name of its own, or git would clean it away one day.
+      await this.main(['update-ref', `refs/sent/${sha}`, sha])
+      return sha
+    } catch {
+      return null
+    } finally {
+      await this.close(name)
+    }
+  }
+  /** A commit with the files of `sha` that goes on from all of `parents`. */
+  async joined(sha: string, parents: string[], message: string) {
+    const made = (await this.main(['commit-tree', `${sha}^{tree}`, ...parents.flatMap((x) => ['-p', x]), '-m', message])).trim()
+    await this.main(['update-ref', `refs/sent/${made}`, made])
+    return made
+  }
+  /** Which commits lie between the two, oldest first; none when one of them is not known here. */
+  async between(from: string, to: string): Promise<string[]> {
+    return (await this.main(['rev-list', '--reverse', '--topo-order', `${from}..${to}`]).catch(() => '')).split('\n').filter(Boolean)
+  }
   /** Adds to a branch that was sent before. False when somebody else added to it, or when the work of others would come along. */
   async extend(source: string, branch: string, sha: string, others: string[]): Promise<boolean> {
     const at = await this.#raw(['rev-parse', '--verify', '-q', `refs/heads/${branch}`], this.path, join(source, '.git'), undefined, [
@@ -323,6 +459,7 @@ export class Repo {
       () => null,
     )
     if (!come || !(await this.holds(sha, at)) || others.some((x) => come.has(x))) return false
+    await this.main(['update-ref', `refs/sent/${sha}`, sha])
     if (at !== sha)
       await this.#raw(
         [

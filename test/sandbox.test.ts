@@ -99,6 +99,19 @@ test('timeouts and cancellation kill every descendant', async () => {
   const { execFileSync } = await import('node:child_process')
   assert.throws(() => execFileSync('pgrep', ['-f', mark]), 'nothing is left running')
 })
+test('a command that waits for nothing is given up, and one that works in silence is not', async () => {
+  const o = { workspace: ws, mode: 'write' as const }
+  const [hangs, works, waits] = await Promise.all([
+    sh(o, `echo first; node -e "require('net').createServer().listen(0)"`, { idleMs: 3000, timeoutMs: 40_000 }),
+    sh(o, `node -e "const end = Date.now() + 6000; while (Date.now() < end); console.log('done')"`, { idleMs: 3000 }),
+    sh(o, 'sleep 1.5; echo a; sleep 1.5; echo b; sleep 1.5; echo c', { idleMs: 3000 }),
+  ])
+  assert.equal(hangs.timedOut, true)
+  assert.match(hangs.output, /^first\n[\s\S]*for 3 seconds it printed nothing and did nothing/)
+  assert.ok(hangs.ms < 12_000, `given up after ${hangs.ms} ms`)
+  assert.deepEqual([works.code, works.output.trim()], [0, 'done'])
+  assert.deepEqual([waits.code, waits.output], [0, 'a\nb\nc\n'])
+})
 test('memory is limited', async () => {
   const r = await exec({ workspace: ws, mode: 'write', memoryMb: 150 }, ['node', '-e', 'const a=[];for(;;)a.push(Buffer.alloc(1e7,1))'], {
     timeoutMs: 20000,

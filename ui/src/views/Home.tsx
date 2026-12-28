@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import type { Autonomy, DesignView, Fitness, Project, ProjectCard } from '../../../src/kernel/types.ts'
+import type { Autonomy, DesignView, Fitness, OverTime, Project, ProjectCard } from '../../../src/kernel/types.ts'
 import { api, post } from '../api.ts'
 import { useKept } from '../kept.ts'
 import { Usually } from '../Expected.tsx'
@@ -14,8 +14,9 @@ import { standing } from '../standing.tsx'
 import { Top } from '../Top.tsx'
 import { Picture, Printed } from '../pictures.tsx'
 import { Caption, Exchange, Stage, useTries } from '../reel.tsx'
-import { Way } from './AtWork.tsx'
 import { Way as Built } from './Anatomy.tsx'
+import { Path } from './Path.tsx'
+import { Waits } from '../asks.tsx'
 
 /** What the product looks like; for one without a screen, something it said; before either, what it will promise. */
 function Face({ card }: { card: ProjectCard }) {
@@ -72,7 +73,17 @@ const place = ({ project: p, attention: [first] }: ProjectCard) =>
       )
 
 /** One product, large, while one promise after another is tried on it. */
-function Showing({ card, leaving }: { card: ProjectCard; leaving?: boolean }) {
+function Showing({
+  card,
+  cards,
+  past,
+  leaving,
+}: {
+  card: ProjectCard
+  cards: ProjectCard[]
+  past?: OverTime['products'][number] | undefined
+  leaving?: boolean
+}) {
   const {
       project: p,
       attention: [first],
@@ -85,42 +96,32 @@ function Showing({ card, leaving }: { card: ProjectCard; leaving?: boolean }) {
     making = !card.liveUrl && s.tone === 'working' && card.counts.proven === 0
   return (
     <section className={`showing${leaving ? ' leaving' : ''}`} aria-label={p.name} inert={leaving}>
+      <header className="whose-way">
+        <h2>{p.name}</h2>
+        <p className={`standing ${s.tone}`} data-tone={s.tone}>
+          {s.word}
+        </p>
+        {card.doubt && <small className="but-said">{card.doubt}</small>}
+        <a className="button primary" href={place(card)}>
+          {first?.kind === 'approve-release' ? 'Decide' : first ? 'Take a look' : 'Open'}
+        </a>
+      </header>
+      <Path card={card} past={past} />
       <div className="telling">
-        <h1>{p.name}</h1>
-        {s.tone !== 'quiet' && <p className={`standing ${s.tone}`}>{s.word}</p>}
-        {first ? (
-          <p className="wants">{first.kind === 'approve-release' ? `${first.title} ${first.detail}` : first.title}</p>
-        ) : card.activity && !p.paused ? (
-          <p className="wants">{card.activity}</p>
-        ) : null}
-        {making ? (
-          <Way phase={card.phase} design />
-        ) : (
-          filmed &&
-          !first && (
-            <a className="tried" href={href(p.id, 'promises', { claim: data.claim.id })}>
-              <Mark state={data.state} />
-              <span>
-                {called(data.claim)}
-                <small>
-                  {STATE_WORD[data.state]} {when(data.evidence[0]!.ts)}
-                </small>
-              </span>
-            </a>
-          )
-        )}
-        <div className="telling-foot">
-          <a className="button primary" href={place(card)}>
-            {first?.kind === 'approve-release' ? 'Decide' : first ? 'Take a look' : 'Open'}
-          </a>
-          {!making && (
+        <Waits cards={cards} room={4} />
+        {!first && card.activity && !p.paused ? <p className="wants">{card.activity}</p> : null}
+        {!making && filmed && !first && (
+          <a className="tried" href={href(p.id, 'promises', { claim: data.claim.id })}>
+            <Mark state={data.state} />
             <span>
-              {s.tone === 'quiet' && s.word && `${s.word}. `}
-              {proofWords(card.counts)}
-              {card.doubt && <small className="but-said">{card.doubt}</small>}
+              <small>A test, as it was recorded</small>
+              {called(data.claim)}
+              <small>
+                {STATE_WORD[data.state]} {when(data.evidence[0]!.ts)}
+              </small>
             </span>
-          )}
-        </div>
+          </a>
+        )}
       </div>
       <a className="view-into" href={place(card)} tabIndex={-1} aria-hidden="true">
         {!filmed || (said && card.design) ? (
@@ -327,9 +328,35 @@ function Make({ close }: { close?: () => void }) {
           </>
         )}
       </p>
+      {!close && <Path />}
       <Missing />
       <ActionError error={failed} />
     </form>
+  )
+}
+
+/** What this is, in one sentence, and the place to begin. How much it asks is chosen in the next step, before anything is spent. */
+function Say({ make }: { make: () => void }) {
+  const [idea, setIdea] = useKept('idea')
+  return (
+    <header className="first-word">
+      <h1>Say what you want. Ptah plans, builds, tests and runs it.</h1>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          make()
+        }}
+      >
+        <input
+          type="text"
+          value={idea}
+          onChange={(e) => setIdea(e.target.value)}
+          aria-label="Something new to make"
+          placeholder="An app where my flatmates and I share expenses"
+        />
+        <button className="primary">Make it</button>
+      </form>
+    </header>
   )
 }
 
@@ -340,6 +367,11 @@ export function MakeNew({ close }: { close: () => void }) {
     dialog.current?.showModal()
     dialog.current?.querySelector<HTMLElement>('#idea')?.focus()
   }, [])
+  // Going to another page, by a key or the way back, leaves it.
+  useEffect(() => {
+    window.addEventListener('hashchange', close)
+    return () => window.removeEventListener('hashchange', close)
+  }, [close])
   return (
     <dialog
       ref={dialog}
@@ -370,6 +402,7 @@ export function Home({
 }) {
   const { state, error, offline } = useStore(),
     { error: failed, act } = useAction()
+  const { data: time } = useLoad<OverTime>('/time', state)
   const wide = useWide(),
     [showArchived, setShowArchived] = useState(false)
   // What needs the owner comes first, then what is being worked on, then the rest, newest first.
@@ -425,14 +458,7 @@ export function Home({
       {!state && error && <Problem error={error} retry={() => void refresh()} />}
       {!state && !error && !offline && <Loading label="Loading projects" />}
       {state && !projects.length && <Make />}
-      {card && (
-        <div className="showings">
-          {gone &&
-            gone !== card.project.id &&
-            projects.filter((c) => c.project.id === gone).map((c) => <Showing key={c.project.id} card={c} leaving />)}
-          <Showing key={card.project.id} card={card} />
-        </div>
-      )}
+      {card && <Say make={make} />}
       {!wide && projects.length > 0 && (
         <nav aria-label="Your products" className="shelf">
           <ul>
@@ -441,6 +467,14 @@ export function Home({
             ))}
           </ul>
         </nav>
+      )}
+      {card && (
+        <div className="showings">
+          {gone &&
+            gone !== card.project.id &&
+            projects.filter((c) => c.project.id === gone).map((c) => <Showing key={c.project.id} card={c} cards={projects} leaving />)}
+          <Showing key={card.project.id} card={card} cards={projects} past={time?.products.find((x) => x.id === card.project.id)} />
+        </div>
       )}
       {archived.length > 0 && (
         <div className="put-away">

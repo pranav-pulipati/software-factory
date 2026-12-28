@@ -59,10 +59,10 @@ test('an existing repository through the interface: add it, talk to a working ag
     await dock.getByLabel(/Message to/).fill('Use one exclamation mark')
     await shot('22-steer')
     await dock.getByRole('button', { name: 'Send message' }).click()
-    await page.getByText('factory/add-shout').waitFor()
+    await page.getByText('ptah/add-shout').waitFor()
     assert.match(brain.told, /Use one exclamation mark/)
     await shot('23-delivered')
-    assert.match(git('show', 'factory/add-shout:index.mjs'), /shout/)
+    assert.match(git('show', 'ptah/add-shout:index.mjs'), /shout/)
     await page.getByRole('button', { name: 'Create pull request' }).waitFor()
     // A commit in the owner's own tools is noticed, and checked again without being asked.
     put(src, 'index.mjs', EXISTING['index.mjs'].replace('toLowerCase()', 'trim().toLowerCase()'))
@@ -75,11 +75,11 @@ test('an existing repository through the interface: add it, talk to a working ag
       .waitFor()
     await shot('24-conflict')
     try {
-      git('merge', '-q', 'factory/add-shout')
+      git('merge', '-q', 'ptah/add-shout')
     } catch {
       /* the conflict */
     }
-    put(src, 'index.mjs', git('show', 'factory/add-shout:index.mjs').replace('toLowerCase()', 'trim().toLowerCase()') + '\n')
+    put(src, 'index.mjs', git('show', 'ptah/add-shout:index.mjs').replace('toLowerCase()', 'trim().toLowerCase()') + '\n')
     git('commit', '-qam', 'Merge')
     await page.locator('body').click({ position: { x: 5, y: 5 } })
     await page.getByRole('link', { name: 'Requirements' }).click()

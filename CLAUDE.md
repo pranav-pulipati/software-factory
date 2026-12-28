@@ -1,4 +1,4 @@
-# Working on Factory
+# Working on Ptah
 
 - Read `docs/ARCHITECTURE.md` and `docs/STANDARDS.md` first. Update `docs/STATUS.md` when what is proven changes; never mark something verified without naming the execution.
 - Server code is TypeScript that Node runs directly: erasable syntax only, `.ts` import extensions, no third-party imports in `src/`.

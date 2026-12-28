@@ -112,7 +112,7 @@ export class Tools extends Part {
       },
     }
   }
-  runTool(p: string, ws: string, info: StepInfo): Tool {
+  runTool(p: string, ws: string, info: StepInfo, /** Seconds after which a command that does nothing is given up. */ idle = 60): Tool {
     return {
       name: 'run',
       description:
@@ -137,7 +137,11 @@ export class Tools extends Part {
             env: { DATA_DIR: '/tmp/data', PORT: '8080' },
           },
           `mkdir -p /tmp/data; ${a.command.replaceAll(ws, '/work')}`,
-          { timeoutMs: Math.min(600, Math.max(1, a.timeout_seconds ?? 120)) * 1000, signal: info.signal },
+          {
+            timeoutMs: Math.min(600, Math.max(1, a.timeout_seconds ?? 120)) * 1000,
+            signal: info.signal,
+            ...(a.registries ? {} : { idleMs: idle * 1000 }),
+          },
         )
         return { text: `exit ${r.code}\n${r.output}` }
       },

@@ -66,14 +66,26 @@ function Tree({ dir, project, open, depth }: { dir: Dir; project: string; open: 
   )
 }
 
-function FilePane({ view, path, head, line }: { view: ProjectView; path: string; head: number; line: number | null }) {
+function FilePane({
+  view,
+  path,
+  head,
+  line,
+  chosen,
+}: {
+  view: ProjectView
+  path: string
+  head: number
+  line: number | null
+  /** Somebody asked for this file, so the list shows where it is. */ chosen: boolean
+}) {
   const project = view.project.id
   const key = `${project}:${path}`
   const file = useLoad<{ content: string; binary: boolean }>(`/projects/${project}/file?path=${encodeURIComponent(path)}`, head)
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    document.querySelector('.tree [aria-current]')?.scrollIntoView({ block: 'nearest' })
-  }, [path])
+    if (chosen) document.querySelector('.tree [aria-current]')?.scrollIntoView({ block: 'nearest' })
+  }, [path, chosen])
   const [dirty, setDirty] = useState(drafts.has(key))
   const [saved, setSaved] = useState<{ commit: string; expired: string[] } | null>(null)
   const { busy, error, act } = useAction()
@@ -379,7 +391,7 @@ export default function Code({ view, route }: { view: ProjectView; route: Route 
             <p>It was removed or renamed. Its earlier versions are in History.</p>
           </Empty>
         ) : file && side !== 'history' ? (
-          <FilePane key={file} view={view} path={file} head={head} line={route.line} />
+          <FilePane key={file} view={view} path={file} head={head} line={route.line} chosen={!!route.file} />
         ) : (
           <Empty title={side === 'history' ? 'Choose a commit' : 'Choose a file'}>
             <p>

@@ -76,10 +76,10 @@ test(
       assert.equal(first.code, 0, first.out)
       assert.match(first.out, /reads it once/)
       assert.match(first.out, /engineer {2}starts \(\w+@\w+\)/)
-      assert.match(first.out, /Branch +factory\/add-shout\n/)
-      assert.match(first.out, /git diff develop\.\.\.factory\/add-shout/)
+      assert.match(first.out, /Branch +ptah\/add-shout\n/)
+      assert.match(first.out, /git diff develop\.\.\.ptah\/add-shout/)
       assert.match(first.out, /New requirements met: 1 of 1/)
-      assert.match(git('show', 'factory/add-shout:index.mjs'), /shout/)
+      assert.match(git('show', 'ptah/add-shout:index.mjs'), /shout/)
 
       put(src, 'draft.txt', 'not committed')
       await run('status')

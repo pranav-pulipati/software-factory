@@ -164,7 +164,7 @@ export async function changeReport(d: Deps, p: string, id: string): Promise<Chan
     stopped:
       run && ['failed', 'cancelled'].includes(run.status) && !['delivered', 'declined', 'held'].includes(change.status)
         ? run.status === 'cancelled'
-          ? { run: run.id, why: 'You stopped it.', points: [] }
+          ? { run: run.id, why: 'You stopped it.', points: [], tried: 0 }
           : { run: run.id, ...why(String(run.error ?? '')) }
         : null,
     unreleased: !!delivered && !release && !!commits.length && releases.length > 0 && !s.project(p)?.settings.source,

@@ -5,11 +5,13 @@ import { refresh, useStore } from '../store.ts'
 import { go, href } from '../router.ts'
 import type { Route, ViewName } from '../router.ts'
 import { PHASE, lead } from '../format.ts'
+import { isLimit, isLost } from '../sentences.ts'
 import { Pads } from '../Proof.tsx'
 import { Picture } from '../pictures.tsx'
 import { Promises } from './Promises.tsx'
 import { ActionError, Empty, Icon, Loading, Problem, useAction } from '../ui.tsx'
 import { Product } from './Product.tsx'
+import { Switcher } from '../Bar.tsx'
 import { Top } from '../Top.tsx'
 import { AtWork } from './AtWork.tsx'
 import { LABEL, shownIn } from '../places.ts'
@@ -31,7 +33,13 @@ function now(view: ProjectView): string {
   if (view.project.paused) return 'Paused'
   if (view.activity) return view.activity
   if (view.attention.some((a) => a.kind === 'questions' || a.kind.startsWith('approve'))) return 'Waiting for you'
-  if (view.runs.some((r) => r.status === 'parked')) return 'Waiting for the model limit to reset'
+  const paused = view.runs.find((r) => r.status === 'parked')
+  if (paused)
+    return isLost(paused.error)
+      ? 'No connection, goes on when it is back'
+      : isLimit(paused.error)
+        ? 'Paused at your spending limit'
+        : 'Waiting for the model limit to reset'
   // A tool for the command line is there to be started. Nothing of it runs in between.
   return view.phase === 'live' && !view.liveUrl ? 'Ready to use' : PHASE[view.phase]
 }
@@ -49,12 +57,15 @@ function attentionLink(id: string, a: Attention): { to: string; verb: string } {
 const isAsked = (a: Attention) => a.kind === 'questions' || a.kind.startsWith('approve')
 function Asked({ view, here }: { view: ProjectView; here: ViewName }) {
   const id = view.project.id,
-    a = view.attention.find((x) => isAsked(x) && x.kind !== 'approve-release'),
-    link = a && attentionLink(id, a)
-  return a && link!.to !== href(id, here) ? (
+    release = view.attention.find((x) => x.kind === 'approve-release'),
+    a = view.attention.find((x) => isAsked(x) && x.kind !== 'approve-release') ?? release,
+    link = a && attentionLink(id, a),
+    also = release && a !== release ? ' and a release' : ''
+  // Where the release stands with its answers already, no key leads there.
+  return a && link!.to !== href(id, here) && !(a === release && here === 'changes') ? (
     <a className="button asked-key" href={link!.to} title={a.detail}>
-      <span>{a.title.replace(/ to answer$/, '')}</span>
-      <b>{a.kind === 'questions' ? 'Answer' : link!.verb}</b>
+      <span>{a === release ? 'A release' : a.title.replace(/ to answer$/, '') + (a.kind === 'questions' ? also : '')}</span>
+      <b>{a.kind === 'questions' ? (also ? 'Decide' : 'Answer') : link!.verb}</b>
     </a>
   ) : null
 }
@@ -63,7 +74,7 @@ function AttentionStrip({ view, here }: { view: ProjectView; here: ViewName }) {
     { busy, error, act } = useAction()
   // A release is decided on the page of its change, where the question stands with its answers.
   const id = view.project.id,
-    open = view.attention.filter((a) => a.kind !== 'approve-release' && !(wide && isAsked(a)))
+    open = view.attention.filter((a) => a.kind !== 'approve-release' && !(isAsked(a) && (wide || here !== 'product')))
   if (!open.length) return null
   return (
     <section className="attention glass" aria-label="Needs you">
@@ -196,22 +207,22 @@ export function ProjectShell({ route, find }: { route: Route; find: () => void }
           <>
             <div className="titled">
               <h1>{ready?.project.name ?? card?.project.name ?? 'Project'}</h1>
-              {ready && (
+              {(state?.projects.length ?? 0) > 1 && <Switcher id={id} view={route.view} />}
+              <b key={route.view}>{LABEL[route.view]}</b>
+              {ready && !waits && (
                 <p role="status" className={ready.activity && !ready.project.paused ? 'at-work' : undefined}>
                   {ready.activity && !ready.project.paused ? (
                     <a href="#/agents" title="Who works on it">
                       {now(ready)}
                     </a>
-                  ) : waits ? (
-                    <a href="#/inbox">A decision waits for you</a>
                   ) : (
                     now(ready)
                   )}
                 </p>
               )}
+              {ready && <Asked view={ready} here={route.view} />}
             </div>
             <ActionError error={failed} />
-            {ready && <Asked view={ready} here={route.view} />}
             {ready && !!ready.map.counts.proven && (
               <a
                 className="sum"
@@ -277,7 +288,7 @@ export function ProjectShell({ route, find }: { route: Route; find: () => void }
               </button>
             </div>
             <h1>
-              {ready?.project.name ?? card?.project.name ?? 'Project'}
+              <span>{ready?.project.name ?? card?.project.name ?? 'Project'}</span>
               {(state?.projects.length ?? 0) > 1 && (
                 <button
                   className="quiet icon-button switch"

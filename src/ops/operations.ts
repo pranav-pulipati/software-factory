@@ -1,16 +1,17 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { startEgress } from '../sandbox/egress.ts'
 import { clear, unlock } from '../sandbox/confine.ts'
 import http from 'node:http'
 import net from 'node:net'
 import { homedir, tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import type { Store } from '../kernel/store.ts'
 import { answers, type GraphNode, type Nearby, type ReleaseData, type Runtime } from '../kernel/types.ts'
 import { currentNetwork, firewall, welcomes, type Net } from './nearby.ts'
 import { Viewer } from './view.ts'
+import { Vault } from './vault.ts'
 import { limits, LOCAL, sandboxArgs, sh, SOCKETS } from '../sandbox/sandbox.ts'
 
 export const sys = (cmd: string, args: string[]) =>
@@ -169,12 +170,12 @@ export class Operations {
   #hosts(p: string) {
     return this.#store.project(p)?.settings.hosts ?? []
   }
+  vault = new Vault()
   #secretsFile(p: string) {
     return this.#dir(p, 'secrets.json')
   }
   #secrets(p: string): Record<string, string> {
-    const f = this.#secretsFile(p)
-    return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {}
+    return this.vault.read(this.#secretsFile(p))
   }
   /** The values, for putting the product on the owner's server. Never sent to a page or an agent. */
   secretsFor(p: string): Record<string, string> {
@@ -194,10 +195,7 @@ export class Operations {
     const all = this.#secrets(p)
     if (value) all[name] = value
     else delete all[name]
-    const f = this.#secretsFile(p)
-    mkdirSync(join(f, '..'), { recursive: true })
-    writeFileSync(f, JSON.stringify(all), { mode: 0o600 })
-    chmodSync(f, 0o600)
+    this.vault.write(this.#secretsFile(p), all)
     this.#store.emit(p, value ? 'secret.set' : 'secret.removed', { name }, 'owner')
     await this.restart(p)
   }
@@ -379,7 +377,11 @@ export class Operations {
     mkdirSync(join(socket, '..'), { recursive: true, mode: 0o700 })
     rmSync(socket, { force: true })
     await this.#openProxy(d.project)
-    const secrets = this.#secretsFile(d.project)
+    // What a release may see lies in memory only, in a folder that ends with the owner's session. systemd starts it again from there.
+    const values = this.#secrets(d.project),
+      secrets = join(socket, '../..', `${basename(join(socket, '..'))}.env.json`)
+    rmSync(secrets, { force: true })
+    if (Object.keys(values).length) writeFileSync(secrets, JSON.stringify(values), { mode: 0o600 })
     const args = sandboxArgs(
       {
         workspace: d.dir,
@@ -400,7 +402,7 @@ export class Operations {
       '--collect',
       '--expand-environment=no',
       `--unit=${unit}`,
-      `--description=Factory product ${d.project}, version ${d.version}`,
+      `--description=Ptah product ${d.project}, version ${d.version}`,
       ...limits({ memoryMb: 1024 }),
       '-p',
       'TimeoutStopSec=10',

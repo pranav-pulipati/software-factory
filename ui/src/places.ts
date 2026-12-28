@@ -14,6 +14,17 @@ export const LABEL: Record<ViewName, string> = {
   code: 'Code',
   operate: 'Operate',
 }
+/** Its sign. */
+export const VIEW_SIGN = {
+  product: 'product',
+  live: 'map',
+  promises: 'met',
+  changes: 'change',
+  design: 'design',
+  plan: 'plan',
+  code: 'code',
+  operate: 'pulse',
+} as const
 /** A page is listed only when there is something on it. */
 export const shownIn = (card: ProjectCard | undefined, view: ProjectView | null): ViewName[] =>
   VIEWS.filter((v) =>

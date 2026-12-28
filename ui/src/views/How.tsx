@@ -20,7 +20,7 @@ const STATION: Record<Station['id'], { name: string; does: string; pass: string;
     many: 'conversations',
   },
   promise: {
-    name: 'Require',
+    name: 'Specify',
     does: 'Writes what will be true',
     pass: 'Each line can be tried',
     by: 'architect',
@@ -162,7 +162,7 @@ function Step({ id, changed, close }: { id: Station['id']; changed: () => void; 
               <li key={n}>
                 <b>{n}</b>
                 <div>
-                  <p>{v.text || (n === 1 ? 'As the factory does it' : 'Your words were taken away')}</p>
+                  <p>{v.text || (n === 1 ? 'As Ptah does it' : 'Your words were taken away')}</p>
                   <small>
                     {v.until === null ? 'Holds now' : `Until ${when(v.until)}`}
                     {v.times > 0
@@ -278,12 +278,12 @@ export function How({ find, near }: { find: () => void; near: (project: string |
     >
       <Top at="how" find={find} />
       {error && !p && <Problem error={error} retry={reload} />}
-      {!p && !error && <Loading label="Loading how we work" />}
+      {!p && !error && <Loading label="Loading the process" />}
       {p && (
         <>
           <div className="how-head">
-            <h1>How we work</h1>
-            <p>Everything goes this way. Press a step to see or change it.</p>
+            <h1>How every change is made</h1>
+            <p>Every step has a test to pass. Press one to change it.</p>
           </div>
           <div className="workshop">
             <Board
@@ -372,7 +372,7 @@ export function How({ find, near }: { find: () => void; near: (project: string |
                           value={text}
                           maxLength={1000}
                           onChange={(e) => setText(e.target.value)}
-                          placeholder="Every list says what to do when it is empty"
+                          placeholder="Dates are written out"
                         />
                         <button className="key icon-button" disabled={!text.trim() || busy} aria-label="Add this rule">
                           <Icon name="plus" />

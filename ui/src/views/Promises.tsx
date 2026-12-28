@@ -168,6 +168,7 @@ export function Promises({ view, claim }: { view: ProjectView; claim: string | n
           Check them again
         </button>
       </header>
+      <p className="section-about">What it has to do, tried on the running product. Press one to see the test.</p>
       {waiting.length > 0 && (
         <p className="muted">
           {plural(waiting.length, 'more requirement', 'more requirements')} {waiting.length === 1 ? 'comes' : 'come'} with{' '}

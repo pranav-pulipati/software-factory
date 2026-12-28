@@ -53,8 +53,8 @@ test('an existing repository is learned, changed and given branches, and its che
   await finish(app.factory.requestChange(p, 'Add shout' + SPELLED))
   const c1 = app.store.node<any>(p, 'change-1')!
   assert.equal(c1.status, 'delivered')
-  assert.equal(c1.data.branch, 'factory/add-shout')
-  assert.match(git('show', 'factory/add-shout:index.mjs'), /shout/)
+  assert.equal(c1.data.branch, 'ptah/add-shout')
+  assert.match(git('show', 'ptah/add-shout:index.mjs'), /shout/)
   assert.equal(app.store.claimState(p, 'text.shout'), 'proven')
   assert.match(brain.read[0]!, /# The change\n/)
   assert.match(brain.read[0]!, /\+export const shout/)
@@ -72,7 +72,7 @@ test('an existing repository is learned, changed and given branches, and its che
     (await app.factory.repo(p).files()).filter((f) => f.startsWith('notes/')),
     ['notes/a.txt', 'notes/b.txt'],
   )
-  for (const x of ['a', 'b']) assert.equal(git('show', `factory/add-note-${x}:notes/${x}.txt`), x)
+  for (const x of ['a', 'b']) assert.equal(git('show', `ptah/add-note-${x}:notes/${x}.txt`), x)
 
   execFileSync('git', ['init', '-q', '--bare', join(home, 'remote')])
   git('remote', 'add', 'origin', join(home, 'remote'))
@@ -89,15 +89,15 @@ test('an existing repository is learned, changed and given branches, and its che
   assert.match(pr, /\*\*does not hold\*\*: slug trims/)
   assert.equal(
     execFileSync('git', ['-C', join(home, 'remote'), 'branch', '--format=%(refname:short)'], { encoding: 'utf8' }).trim(),
-    'factory/add-shout',
+    'ptah/add-shout',
   )
   // A regression stops the release every time, not only the first. What was refuted on arrival does not count.
-  git('merge', '-q', '--no-edit', 'factory/add-shout')
+  git('merge', '-q', '--no-edit', 'ptah/add-shout')
   put(src, 'index.mjs', readFileSync(join(src, 'index.mjs'), 'utf8').replace('s.toLowerCase()', 's.trim()'))
   git('commit', '-qam', 'break')
   await app.factory.syncSource(p)
   const release = app.engine.start(p, 'release')
-  assert.match((await app.engine.settled(release)).error ?? '', /1 broken promise.*\n.*lowers the case/)
+  assert.match((await app.engine.settled(release)).error ?? '', /1 requirement not met.*\n.*lowers the case/)
   app.engine.retry(release)
   assert.match((await app.engine.settled(release)).error ?? '', /lowers the case/)
   assert.equal(git('branch', '--list', 'factory/work'), '')

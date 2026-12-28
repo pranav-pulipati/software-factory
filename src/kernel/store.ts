@@ -1,3 +1,4 @@
+import { somebody } from './asker.ts'
 import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
@@ -143,6 +144,8 @@ export class Store {
 
   // ---- events
   emit(project: string, type: string, data: Record<string, unknown> = {}, actor = 'factory', run: string | null = null) {
+    const by = actor === 'owner' ? somebody() : null
+    if (by) data = { ...data, ...by }
     return this.tx(() => {
       const ts = Date.now()
       const r = this.run(

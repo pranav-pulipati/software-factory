@@ -16,6 +16,9 @@ export interface Found {
   source: 'review'
   rule?: string
   /** From work before this. It is asked about, and stops nothing. */ old?: boolean
+  /** It worked before this change. */ broke?: boolean
+  /** Its reader ran a case and saw it go wrong. */ seen?: boolean
+  /** It came in with what was changed since the last look. */ brought?: boolean
 }
 /** What a change does harm to when it is wrong, where its lines alone do not say so. */
 export interface Touches {
@@ -33,9 +36,13 @@ export interface Work {
   /** Its author says that a mistake here could do harm. */ careful: boolean
   /** A first version, which nobody else reads for security. */ whole?: boolean
   /** How to try it, in a copy of its own (proving.ts). */ tries?: { system: string; tools: Tool[] }
+  /** What was there before lies beside it in that copy. */ beside?: boolean
 }
 const NOISE =
   /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|uv\.lock|cargo\.lock|go\.sum)$|\.(svg|map|snap|min\.\w+)$|^docs\/(PRODUCT|ARCHITECTURE|RUNBOOK)\.md$|^design\//i
+
+/** A piece of work has four hand-ins (ATTEMPTS in work.ts), and what is left at the last one is the owner's to weigh. */
+const BROKE_ROUNDS = 3
 
 /** Added lines that are read with more care, whatever their author thought of them. */
 export const SENSITIVE =
@@ -188,7 +195,17 @@ export class Senior {
         info,
         cwd: w.dir,
         files: 'read',
-        schema: rules.length ? C.REVIEW_BY_RULES : C.REVIEW,
+        schema: w.beside
+          ? rules.length
+            ? C.REVIEW_BESIDE_BY_RULES
+            : C.REVIEW_BESIDE
+          : w.tries
+            ? rules.length
+              ? C.REVIEW_TRIED_BY_RULES
+              : C.REVIEW_TRIED
+            : rules.length
+              ? C.REVIEW_BY_RULES
+              : C.REVIEW,
         system: systemFor('reviewer'),
         ...w.tries,
         facts: {
@@ -225,7 +242,7 @@ export class Senior {
           ),
       }))
     const resolved = open.filter((_, n) => r.earlier.some((y: any) => y.number === n + 1 && y.resolved))
-    // A first version has no other security reviewer, so even its small findings are kept for the owner to see.
+    // A first version has no other security reviewer, and what was seen to go wrong is no matter of opinion: there even small findings are kept for the owner to see.
     return this.#judge(
       key,
       w.sha,
@@ -233,8 +250,13 @@ export class Senior {
       [
         ...open.filter((x) => !resolved.includes(x)),
         ...r.issues
-          .filter((x: any) => w.whole || x.severity !== 'low')
-          .map(({ rule, ...x }: any): Found => ({ ...x, source: 'review', ...(rules[rule - 1] ? { rule: rules[rule - 1]!.id } : {}) })),
+          .filter((x: any) => w.whole || x.seen || x.severity !== 'low')
+          .map(({ rule, ...x }: any): Found => ({
+            ...x,
+            source: 'review',
+            ...(last && x.broke ? { brought: true } : {}),
+            ...(rules[rule - 1] ? { rule: rules[rule - 1]!.id } : {}),
+          })),
       ],
       [...gone, ...resolved.filter((x) => x.old).map((x) => x.title)],
       r.summary,
@@ -246,14 +268,21 @@ export class Senior {
   }
   #judge(key: string, sha: string, rounds: number, found: Found[], gone: string[], summary: string, touches: Touches[]) {
     this.#last.set(key, { sha, rounds, open: found, gone, touches, summary })
-    // What makes the code worse goes back once. It is no reason to go round in circles.
+    // What makes the code worse goes back once. It is no reason to go round in circles. What somebody saw go wrong, and what
+    // used to work, goes back until the last hand-in but one: it was found on the second look before, noted, and landed all
+    // the same. A small thing that used to work goes back once.
     return {
       found,
       gone,
       summary,
       touches,
       stops: found.filter(
-        (x) => !x.old && (x.severity === 'critical' || x.severity === 'high' || (rounds <= 1 && x.severity === 'medium')),
+        (x) =>
+          !x.old &&
+          (x.severity === 'critical' ||
+            x.severity === 'high' ||
+            (x.severity === 'medium' && rounds <= (x.broke || x.seen ? BROKE_ROUNDS : 1)) ||
+            (x.severity === 'low' && !!x.broke && rounds === 1)),
       ),
     }
   }

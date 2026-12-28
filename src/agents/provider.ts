@@ -115,6 +115,12 @@ export interface Provider {
   }
   run(r: AgentRequest): Promise<AgentResult>
 }
+/** What no connection looks like. The work is not at fault, so it waits and goes on instead of being given up. */
+export const NO_CONNECTION = 'No connection to the model'
+export const isOffline = (text: string) =>
+  /can't reach the api server|connection error|fetch failed|socket hang up|\b(EAI_AGAIN|ENOTFOUND|ECONNRESET|ECONNREFUSED|ENETUNREACH|ENETDOWN|EHOSTUNREACH|ETIMEDOUT)\b/i.test(
+    text,
+  )
 /** The provider refuses more work until `until`. Not a failure of the task. */
 export class CapacityError extends Error {
   override name = 'CapacityError'

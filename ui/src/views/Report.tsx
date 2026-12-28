@@ -613,7 +613,7 @@ function Body({ view, id, version }: { view: ProjectView; id: string; version: s
                 <button
                   className="link hand-on"
                   disabled={busy}
-                  title="One file with the pictures, the requirements and the open doubts. It opens anywhere, without Factory."
+                  title="One file with the pictures, the requirements and the open doubts. It opens anywhere, without Ptah."
                   onClick={() =>
                     void act(async () => {
                       const f = await api<{ name: string; html: string }>('GET', `/projects/${project}/changes/${id}/page`),
@@ -648,8 +648,13 @@ function Body({ view, id, version }: { view: ProjectView; id: string; version: s
                 </ul>
               )}
               <div className="row">
+                {r.stopped.tried > 1 && (
+                  <a className="button primary" href={`#/inbox?at=${encodeURIComponent(`${project}/failed:${r.stopped.run}`)}`}>
+                    Say what should be different
+                  </a>
+                )}
                 <button
-                  className="primary"
+                  className={r.stopped.tried > 1 ? undefined : 'primary'}
                   disabled={busy}
                   onClick={() =>
                     void act(async () => {
@@ -925,7 +930,7 @@ function Body({ view, id, version }: { view: ProjectView; id: string; version: s
               <>
                 <p>
                   {plural(r.undone.length, 'earlier requirement')} {r.undone.length === 1 ? 'is' : 'are'} no longer met since commits that
-                  did not come from Factory. This change leaves {r.undone.length === 1 ? 'it' : 'them'} alone.
+                  did not come from Ptah. This change leaves {r.undone.length === 1 ? 'it' : 'them'} alone.
                 </p>
                 <ul className="claims">
                   {r.undone.map((c) => (

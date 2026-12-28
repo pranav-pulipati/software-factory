@@ -1,6 +1,6 @@
 /* Colour that says something, and controls that are all of one make. Loaded last. See ui/DESIGN.md.
    Surfaces are quiet and all of one grey. A colour is only ever in a small sign, a line or a bar, so that it is seen. */
-.w-plan { --w: var(--plan); } .w-shape { --w: var(--shape); } .w-make { --w: var(--make); } .w-check { --w: var(--check); } .w-you { --w: var(--you); } .w-none { --w: #85868d; }
+.w-plan { --w: var(--plan); } .w-shape { --w: var(--shape); } .w-make { --w: var(--make); } .w-check { --w: var(--check); } .w-you { --w: var(--you); } .w-halt { --w: var(--refuted); } .w-none { --w: #85868d; }
 :root { --card: #262629; --rim: inset 0 0 0 1px rgb(255 255 255 / .075), inset 0 1px 0 rgb(255 255 255 / .05); --rest: var(--rim), 0 1px 2px rgb(0 0 0 / .24), 0 8px 20px -12px rgb(0 0 0 / .5); }
 .sign-tile { display: inline-flex; flex: none; } .sign-tile .agent-mark { width: 26px; height: 26px; }
 .agent-mark { border-radius: 27%; background: linear-gradient(color-mix(in oklab, var(--w, #67686f), #fff 9%), color-mix(in oklab, var(--w, #55565c), #000 10%)); box-shadow: inset 0 .5px 0 rgb(255 255 255 / .35), 0 1px 2px rgb(0 0 0 / .28); }
@@ -30,7 +30,7 @@
 .maker strong { font-size: var(--s3); } .so-far > i { height: 4px; } .at-rest li { border-color: rgb(255 255 255 / .07); }
 
 /* ---- What waits: one list, one decision ---- */
-.waiting { gap: 20px; } .waiting h2 { margin: 0 10px 4px; font-size: var(--s1); font-weight: var(--strong); color: var(--muted); } .waiting button { grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 11px; padding: 7px 10px; } .waiting b { font-size: var(--s2); } .waiting button > small, .waiting time { font-size: var(--s1); } .waiting time { color: var(--muted) !important; } .waiting time.late { color: var(--stale) !important; } .waiting .of { margin: 8px 10px 1px 37px; font-size: var(--s1); font-weight: var(--medium); color: var(--muted); }
+.waiting { gap: 20px; } .waiting h2 { margin: 0 10px 4px; font-size: var(--s1); font-weight: var(--strong); color: var(--muted); } .waiting button { grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 11px; padding: 7px 10px; } .waiting b { font-size: var(--s2); } .waiting button > small, .waiting time { font-size: var(--s1); } .waiting time { color: var(--muted) !important; } .waiting time.late { color: var(--stale) !important; }
 .waiting .sign { height: 1.3em; color: var(--muted); } .waiting .sign .icon { width: 15px; height: 15px; } .waiting :is(.sign-release, .sign-design, .sign-blueprint) { color: var(--accent); } .waiting :is(.sign-failed, .sign-incident) { color: #ff6b5e; } .waiting :is(.sign-rule, .sign-proposal) { color: color-mix(in srgb, var(--plan), #fff 22%); }
 .waiting [aria-current] { background: rgb(255 255 255 / .09); } .waiting .sort button { padding: 0 10px; min-height: calc(var(--h) - 4px); border-radius: var(--r1); }
 .answers { gap: 0; border-radius: var(--r2); background: var(--card); box-shadow: var(--rest); } .reply, .reply.taken { border-radius: 0; background: none; box-shadow: none; } .answers > * + * { border-top: 1px solid rgb(255 255 255 / .07); } .answers > :first-child { border-radius: var(--r2) var(--r2) 0 0; } .answers > :last-child { border-radius: 0 0 var(--r2) var(--r2); } .answers > :only-child { border-radius: var(--r2); } .reply.taken { background: rgb(255 255 255 / .045); }
@@ -75,3 +75,4 @@ input:not([type='checkbox'], [type='radio'], [type='color']), textarea, select {
 .halls a b, .halls .count { background: #1673e6 !important; color: #fff !important; } .report .link, .report p a { margin-right: 10px; }
 .guided [aria-current] { background: rgb(255 255 255 / .07) !important; box-shadow: none !important; }
 .toolbar .sum .yet { display: inline-flex; align-items: center; gap: 5px; margin-left: 4px; padding-left: 10px; border-left: 1px solid rgb(255 255 255 / .12); color: var(--muted); } .toolbar .sum .yet svg { width: 14px; height: 14px; }
+@media (max-width: 1360px) { .board .node:not(.mine) .whose { display: none; } }

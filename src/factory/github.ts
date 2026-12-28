@@ -11,11 +11,21 @@ export interface Abroad {
   pullRequest?: string
   tried?: { title: string; held: boolean; own: boolean }[]
   issue?: { number: number; title: string; url: string; by: string }
+  /** The issue in Linear that it came from. */ ticket?: {
+    id: string
+    name: string
+    title: string
+    url: string
+    by: string
+    /** What it was told last. */ said?: string
+  }
   /** The pull request this change goes on with, and what was said there. */
   onto?: { change: string; branch: string; url: string }
+  /** Changes of others, not merged yet, that its branch holds too. */ carries?: string[]
   pushed?: string
   heard?: string[]
   told?: boolean
+  /** The state of the owner's branch that it was last brought up to. */ refreshed?: string
   merged?: number
   closed?: boolean
 }
@@ -27,7 +37,7 @@ interface Found {
   author?: { login: string }
 }
 const WRITERS = new Set(['admin', 'maintain', 'write']),
-  WORD = /^\/factory\b[ \t:]*/i
+  WORD = /^\/(?:ptah|factory)\b[ \t:]*/i
 const quoted = (s: string) =>
   s
     .trim()
@@ -118,7 +128,7 @@ export class GitHub extends Part {
     }
     const s = await this.state(p)
     if (!s.possible) throw new Error(s.problem!)
-    const now = this.link(p) ?? { label: 'factory', issues: false, open: false, answer: false, merge: false, since: Date.now() },
+    const now = this.link(p) ?? { label: 'ptah', issues: false, open: false, answer: false, merge: false, since: Date.now() },
       on = (k: 'issues' | 'open' | 'answer' | 'merge') => (typeof want[k] === 'boolean' ? want[k] : now[k])
     const label = typeof want.label === 'string' && want.label.trim() ? want.label.trim().slice(0, 50) : now.label
     if (/[",\n]/.test(label)) throw new Error('A label has no quotes or commas')
@@ -239,7 +249,7 @@ export class GitHub extends Part {
           'comment',
           String(d.issue.number),
           '--body',
-          'Factory could not finish this. The owner of this product has been told why.',
+          'Ptah could not finish this. The owner of this product has been told why.',
         ])
         this.store.setStatus(p, c.id, c.status, { told: true })
       }
@@ -249,9 +259,17 @@ export class GitHub extends Part {
           await this.origin.pushAgain(p, d.branch)
           this.store.setStatus(p, c.id, c.status, { pushed: d.commit })
         }
-      } else if (link.open && !d.pullRequest && c.created >= link.since) await this.origin.openPullRequest(p, c.id, true)
+      } else if (link.open && !d.pullRequest && c.created >= link.since) {
+        const { url } = await this.origin.openPullRequest(p, c.id, true)
+        // Whoever asked looks at the first pull request, and would wait there for nothing.
+        if (d.onto) await this.#gh(p, ['pr', 'comment', d.onto.url, '--body', `What was asked for here is in ${url}.`])
+      }
       const now = this.store.node<Abroad>(p, c.id)!
-      if (now.data.pullRequest && !this.#changes(p).some((x) => x.data.onto?.change === c.id)) await this.#follow(p, link, now.id, now.data)
+      // The newest change on a branch speaks for all of it. An answer that got a pull request of its own speaks only for that one.
+      const later = this.#changes(p).some(
+        (x) => x.data.onto?.change === c.id && x.status !== 'declined' && (!x.data.branch || x.data.branch === now.data.branch),
+      )
+      if (now.data.pullRequest && !later) await this.#follow(p, link, now.id, now.data)
     }
   }
   /** Every change that went into the same pull request, this one first. */
@@ -268,8 +286,14 @@ export class GitHub extends Part {
   /** What happened to a pull request since the last look: what its readers ask for, and whether it can be merged. */
   async #follow(p: string, link: GitHubLink, id: string, d: Abroad) {
     const url = d.pullRequest!,
-      v = await this.#json<any>(p, ['pr', 'view', url, '--json', 'number,state,reviewDecision,reviews,comments,mergeable,headRefOid']),
-      status = () => this.store.node(p, id)!.status
+      see = () => this.#json<any>(p, ['pr', 'view', url, '--json', 'number,state,reviewDecision,reviews,comments,mergeable,headRefOid'])
+    let v = await see()
+    // GitHub works out whether it can be merged only when somebody asks, and says so a moment later.
+    if (v.state === 'OPEN' && v.mergeable === 'UNKNOWN' && (link.open || link.merge)) {
+      await new Promise((ok) => setTimeout(ok, 3000))
+      v = await see()
+    }
+    const status = () => this.store.node(p, id)!.status
     if (v.state === 'MERGED' || v.state === 'CLOSED') {
       this.store.setStatus(p, id, status(), v.state === 'MERGED' ? { merged: Date.now() } : { closed: true })
       this.store.emit(p, v.state === 'MERGED' ? 'change.merged' : 'change.closed', { change: id, url })
@@ -309,6 +333,18 @@ export class GitHub extends Part {
       )
       return
     }
+    const base = this.source(p)!.base
+    if (
+      v.mergeable === 'CONFLICTING' &&
+      link.open &&
+      v.headRefOid === d.commit &&
+      d.refreshed !== base &&
+      (await this.origin.behind(p, d.commit!))
+    ) {
+      this.store.setStatus(p, id, status(), { refreshed: base })
+      this.engine.start(p, 'refresh', { branchOf: id })
+      return
+    }
     if (
       !link.merge ||
       v.mergeable !== 'MERGEABLE' ||
@@ -321,7 +357,7 @@ export class GitHub extends Part {
       checks.some((c) => c.state !== 'pass') ||
       !d.tried?.some((x) => x.own) ||
       d.tried.some((x) => x.own && !x.held) ||
-      (await this.consent.keeps(p, this.#line(p, id)))
+      (await this.consent.keeps(p, [...this.#line(p, id), ...(d.carries ?? [])]))
     )
       return
     const how = await this.#json<{ mergeCommitAllowed: boolean; squashMergeAllowed: boolean }>(p, [

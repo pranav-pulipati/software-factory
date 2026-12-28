@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync } from 'node:fs'
+import { resolve, sep } from 'node:path'
 import type { Expected, Fitness } from '../kernel/types.ts'
 import { exec } from '../sandbox/sandbox.ts'
 import { pieces } from './time.ts'
@@ -14,7 +15,7 @@ const run = (cmd: string, args: string[]) =>
     c.on('exit', (x) => ok({ code: x ?? 1, out }))
   })
 /** What this computer needs before the factory can work on it, and what to do about what is missing. */
-export async function fitness(home: string): Promise<Fitness[]> {
+export async function fitness(home: string, key = false): Promise<Fitness[]> {
   mkdirSync(home, { recursive: true, mode: 0o700 })
   const has = (path: string, what: string, cure: string): Fitness => ({ what, ok: existsSync(path), cure })
   const [box, claude] = await Promise.all([
@@ -28,12 +29,22 @@ export async function fitness(home: string): Promise<Fitness[]> {
     { what: 'Node 26 or newer', ok: Number(process.versions.node.split('.')[0]) >= 26, cure: 'Install Node 26' },
     has('/usr/bin/git', 'Git', 'Install the package git'),
     has('/usr/bin/bwrap', 'Bubblewrap, which keeps agents apart from your files', 'Install the package bubblewrap'),
-    has('/usr/bin/systemd-run', 'systemd, which runs your products', 'Factory needs a Linux system with systemd'),
+    has('/usr/bin/systemd-run', 'systemd, which runs your products', 'Ptah needs a Linux system with systemd'),
     has('/usr/bin/python3', 'Python 3, for the terminal', 'Install the package python3'),
     has('/opt/brave.com/brave/brave', 'Brave, in which products are tried', 'Install Brave from brave.com'),
-    { what: 'The sandbox starts', ok: box.code === 0, cure: box.output.slice(0, 200) || 'Run factory doctor in a terminal' },
+    { what: 'The sandbox starts', ok: box.code === 0, cure: box.output.slice(0, 200) || 'Run ptah doctor in a terminal' },
     { what: 'Claude Code', ok: installed, cure: 'Install Claude Code' },
-    { what: 'Signed in to Claude', ok: signed || !!process.env.ANTHROPIC_API_KEY, cure: 'Run claude in a terminal and sign in' },
+    // Claude Code refuses to write below its own folder, so no agent could do its work there.
+    {
+      what: 'A folder that agents may write in',
+      ok: !resolve(home).split(sep).includes('.claude'),
+      cure: 'Set FACTORY_HOME to a folder that is not inside .claude',
+    },
+    {
+      what: 'Signed in to Claude',
+      ok: key || signed || !!process.env.ANTHROPIC_API_KEY,
+      cure: 'Run claude in a terminal and sign in',
+    },
   ]
 }
 

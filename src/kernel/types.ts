@@ -78,6 +78,22 @@ export interface GitHubLink {
   merge: boolean
   since: number
 }
+/** Issues in Linear that become work for one product. */
+export interface LinearLink {
+  label: string
+  /** Says on the issue what came of it. */ answer: boolean
+}
+export interface LinearState {
+  /** The owner gave a key. */ possible: boolean
+  link: LinearLink | null
+  problem: string | null
+  at: number | null
+}
+/** What is connected for all products: the last characters of the Linear key, and where messages go. */
+export interface Connections {
+  linear: string | null
+  messages: string | null
+}
 export interface GitHubState {
   possible: boolean
   repo: string | null
@@ -104,6 +120,7 @@ export interface ProposalData {
 export interface ProjectSettings {
   orders?: Order[]
   github?: GitHubLink
+  linear?: LinearLink
   autonomy: Autonomy
   research: boolean
   /** The owner's own repository, when the project was brought in rather than started here. */
@@ -354,6 +371,7 @@ export interface ProjectCard {
   activity: string | null
   attention: Attention[]
   liveUrl: string | null
+  /** It has a released version that is not running at the moment. */ stopped: boolean
   costUsd: number
   /** What the product looks like: a screenshot its own checks recorded, or for products without a screen, what it promises. */
   shot: string | null
@@ -387,7 +405,18 @@ export interface WorkAgent extends AgentSession {
   /** How long such an agent mostly worked on this product before, in ms; null while it is over or when there is too little to go by. */ usual:
     number | null
 }
+/** What somebody may do: everything, decide what waits, ask for work, or only look. Each includes those after it. */
+export type May = 'own' | 'decide' | 'ask' | 'look'
+export interface PersonView {
+  id: string
+  name: string
+  may: Exclude<May, 'own'>
+  since: number
+}
 export interface StateView {
+  /** Who is looking at this. The owner has no name here. */ me: { id: string; name: string | null; may: May }
+  people: PersonView[]
+  /** Who else has Ptah open, and at which product. */ here: { id: string; name: string | null; project: string | null }[]
   projects: ProjectCard[]
   /** Agents at work, over all products. */ working: number
   /** Decisions that wait for the owner. */ asks: number
@@ -654,6 +683,22 @@ export interface WayDraft {
   policy: Policy
   /** What was understood, or why nothing could be done. */ said: string
 }
+/** How the models are paid for: with a key of the owner, or through whoever is signed in to Claude Code. */
+export interface Account {
+  pays: 'key' | 'plan'
+  /** The last four characters of the key. */ ends: string | null
+  from: 'here' | 'environment' | null
+  /** Whether keys and secrets lie encrypted on this computer. */ sealed: boolean
+  /** Model use at list prices. */ today: number
+  month: number
+  limits: Limits
+  /** Stays awake while agents work, when plugged in. */ awake: boolean
+}
+/** The most that agents may use, at list prices. Null: no limit. */
+export interface Limits {
+  day: number | null
+  /** One piece of work: a change, or a first version. */ work: number | null
+}
 export interface Practice {
   ways: Way[]
   /** What each of the owner's steps did so far. */ looked: Record<string, { times: number; found: number; stopped: number; last: string }>
@@ -689,6 +734,7 @@ export interface Ask {
   /** The change it is about, whose evidence is shown beside it. */ change?: string
   /** What can be written instead of choosing, when that is possible. */
   own: string | null
+  /** Whose decision it is, when somebody said so. The owner has no name here. */ with?: { id: string; name: string | null }
   /** Where to look at the thing itself. */
   see: { view: 'product' | 'design' | 'operate' | 'changes'; at: string | null; label: string } | null
 }
@@ -798,7 +844,7 @@ export interface ChangeReport {
   /** Promises from before that were tried again with this change, and held. */
   kept: number
   /** Why it stopped, when nobody goes on with it. */
-  stopped: { run: string; why: string; points: string[] } | null
+  stopped: { run: string; why: string; points: string[]; /** How often it was handed in and sent back. */ tried: number } | null
   /** It is in the code, and no released version has it yet. */
   unreleased: boolean
   /** Promises that commits of others had undone before it. It leaves them alone. */
@@ -886,6 +932,7 @@ export interface FlowRow {
   what: string
   session: string | null
   commit: string | null
+  /** How long whoever did it was at it, in ms. */ took?: number
 }
 export interface Flow {
   now: number

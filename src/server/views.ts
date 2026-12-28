@@ -21,7 +21,9 @@ import type {
   WorkRun,
   WorkView,
 } from '../kernel/types.ts'
+import { NO_CONNECTION } from '../agents/provider.ts'
 import type { Factory } from '../factory/factory.ts'
+import { LIMIT } from '../factory/workforce.ts'
 import type { Operations } from '../ops/operations.ts'
 
 export interface Deps {
@@ -31,7 +33,7 @@ export interface Deps {
   ops: Operations
 }
 /** Work that goes on next to delivery and does not change where the product stands. */
-const BESIDE = ['round', 'talk', 'look', 'design', 'design-try', 'strength', 'reach', 'exam', 'deploy']
+const BESIDE = ['round', 'talk', 'look', 'design', 'design-try', 'strength', 'reach', 'exam', 'deploy', 'refresh']
 const OPEN = ['queued', 'running', 'waiting', 'parked']
 
 export function attention({ store, engine, factory }: Deps, p: string): Attention[] {
@@ -71,7 +73,11 @@ export function attention({ store, engine, factory }: Deps, p: string): Attentio
     if (r.status === 'parked')
       out.push({
         kind: 'parked',
-        title: 'Work is paused until the model plan has capacity',
+        title: r.error?.startsWith(NO_CONNECTION)
+          ? 'Work is paused until the connection is back'
+          : r.error?.startsWith(LIMIT)
+            ? 'Work is paused at your spending limit'
+            : 'Work is paused until the model plan has capacity',
         detail: r.error ?? '',
         run: r.id,
         since: r.updated,
@@ -166,6 +172,7 @@ function steps({ store, engine }: Deps, p: string, run: string): string {
       release: 'Verifying everything once more and releasing',
       verify: 'Trying every requirement',
       round: 'Looking after what you asked for',
+      refresh: 'Bringing a pull request up to date',
       talk: 'Looking into your question',
       look: 'Somebody who did not make it is looking at the design',
       strength: 'Injecting bugs to see whether the tests notice',
@@ -378,6 +385,11 @@ export function card(d: Deps, p: string): ProjectCard {
     activity: activity(d, p),
     attention: attention(d, p),
     liveUrl: d.ops.url(p),
+    stopped:
+      !d.ops.url(p) &&
+      !d.ops.command(p) &&
+      !d.store.project(p)?.settings.source &&
+      d.store.nodes(p, 'release').some((r) => r.status === 'live' || r.status === 'stopped'),
     costUsd: cost(d, p).c,
     shot: shot(d, p),
     design: !!d.store.node(p, 'design'),

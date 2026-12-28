@@ -33,7 +33,9 @@ export class Dev extends Scripted {
     if (r.tools.some((t) => t.name === 'promise')) { await use(r, 'promise', change([claim('shout', 'shout adds an exclamation mark')])); this.answers.push(await use(r, 'write_checks', { checks: [{ claim: 'text.shout', source: CHECKS['text.shout'] }] })); return done({ summary: '', written: [] }) }
     if (/You are independent QA/.test(r.system)) { for (const [k, v] of Object.entries(CHECKS)) if (r.prompt.includes(`- ${k}:`)) put(r.cwd, `checks/${k}.mjs`, v); return done({ summary: '', written: [] }) }
     if (/An independent check failed/.test(r.system)) return done({ verdicts: [...r.prompt.matchAll(/^## (text\.\w+)/gm)].map((m) => ({ claim: m[1], fault: 'product', reason: 'r', observation: 'Spaces stay' })) })
-    if (/most experienced engineer/.test(r.system)) { this.read.push(r.prompt); return done(this.senior.shift() ?? { summary: 'Good work', touches: [], earlier: [], issues: [] }) }
+    if (/most experienced engineer/.test(r.system)) { this.read.push(r.prompt); const said: any = this.senior.shift() ?? { summary: 'Good work', touches: [], earlier: [], issues: [] }
+      // Whoever has the old version beside the new one also says whether it worked before.
+      return done(/others depend on/.test(r.system) ? { ...said, issues: said.issues.map((x: object) => ({ broke: false, seen: false, ...x })) } : said) }
     if (/security reviewer/.test(r.system)) { this.security.push(r.prompt); return done({ summary: '', touches: [], earlier: [], issues: [] }) }
     if (/senior engineer/.test(r.system)) {
       this.active++; this.peak = Math.max(this.peak, this.active)

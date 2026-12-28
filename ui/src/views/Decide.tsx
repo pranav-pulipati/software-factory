@@ -3,6 +3,7 @@ import type { FormEvent, ReactNode } from 'react'
 import type { Ask, Rehearsal } from '../../../src/kernel/types.ts'
 import { api, post } from '../api.ts'
 import { plural } from '../format.ts'
+import { useStore } from '../store.ts'
 import { ActionError, Icon, coded, useAction, useLoad } from '../ui.tsx'
 
 const OWN: Partial<Record<Ask['kind'], string>> = { question: 'Answer with this', rule: 'Use my words' }
@@ -24,7 +25,8 @@ export function Answers({
   settle: (choice: string | null, text: string) => Promise<unknown>
   /** Answers by number and with Enter. */ keys?: boolean
 }) {
-  const [text, setText] = useState(''),
+  const may = useStore().state?.me.may,
+    [text, setText] = useState(''),
     [writing, setWriting] = useState(!ask.choices.length && !!ask.own),
     [mine, pick] = useState<string | null>(null),
     picked = ask.choices.some((c) => c.id === mine) ? mine : ask.recommended,
@@ -75,6 +77,7 @@ export function Answers({
   // What the advice already says is not said again below it.
   const left = (ask.doubts ?? []).filter((x) => x !== ask.because)
   if (!ask.choices.length && !ask.own) return null
+  if (may === 'look' || may === 'ask') return <p className="because">Somebody who may decide answers this.</p>
   return (
     <>
       {ask.because && (
@@ -84,7 +87,7 @@ export function Answers({
         </p>
       )}
       {left.length > 0 && (
-        <details className="doubts" open={left.some((x) => !x.startsWith('The design was looked at'))}>
+        <details className="doubts">
           <summary>
             <Icon name="warn" />
             {left.length === ask.doubts!.length && ask.doubt ? ask.doubt : plural(left.length, 'more doubt')}

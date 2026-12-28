@@ -26,8 +26,11 @@ const SEES: Partial<Record<Issue['source'], Caught['by']>> = {
   'design-review': 'design',
   own: 'reader',
 }
+/** Three rounds in a row a correction was patched, and every patch broke another rare case. */
+const STEP_BACK =
+  'What you changed since the last look brought this in. Do not patch on top of it. Go back to what was asked, ask yourself which part of your work makes this possible at all, and take the smallest way that leaves everything else as it was, even if that means taking out what you added.'
 export const notSound = (x: Issue): Wrong => ({
-  text: `Review (${x.severity}): ${x.title}\n${x.detail}${x.file ? `\nFile: ${x.file}` : ''}`,
+  text: `Review (${x.severity}): ${x.title}\n${x.detail}${x.file ? `\nFile: ${x.file}` : ''}${x.brought ? `\n${STEP_BACK}` : ''}`,
   caught: { by: SEES[x.source] ?? 'scan', title: x.title, detail: x.detail.slice(0, 1200), ...(x.rule ? { rule: x.rule } : {}) },
 })
 
@@ -46,6 +49,8 @@ export class Rehearsal extends Part {
   }
   /** Readings of unfinished work that go on now: the reading at the hand-in goes on from them. */
   early = new Map<string, Promise<unknown>>()
+  /** What an early reading found after the work was handed in already. */
+  #late = new Map<string, Awaited<ReturnType<Gates['read']>>>()
   #trying = new Map<string, { over: Promise<unknown>; stop: () => void }>()
   /** The work is handed in, so all of it is tried again. Whoever is correcting a check finishes that first. */
   async enough(p: string, id: string) {
@@ -55,6 +60,7 @@ export class Rehearsal extends Part {
   }
   forget(p: string, id: string) {
     this.early.delete(`${p} ${id}`)
+    this.#late.delete(`${p} ${id}`)
     this.#trying.delete(`${p} ${id}`)
   }
   #begun = new Map<
@@ -132,6 +138,25 @@ export class Rehearsal extends Part {
     }
   }
   /**
+   * The look that counts, once the early one is over. What the early one found after the work was handed in goes back at
+   * once: its maker has not heard of it, so it still stands, and a second look would only say so again. What they hand in
+   * then is read like everything else.
+   */
+  async afterwards(key: string, read: () => ReturnType<Gates['read']>): ReturnType<Gates['read']> {
+    await Promise.allSettled([this.early.get(key)])
+    const late = this.#late.get(key)
+    this.#late.delete(key)
+    if (late) return late
+    const look = read()
+    // An early look is for work that was never handed in. Beside this one it would read everything a second time and say the same.
+    if (!this.early.has(key))
+      this.early.set(
+        key,
+        look.catch(() => {}),
+      )
+    return look
+  }
+  /**
    * A change is read from the moment its maker's own build and tests first pass, while they still try it out. When it is
    * handed in, only what changed since is left to read, and most findings are dealt with by then. Nothing is accepted here.
    */
@@ -159,7 +184,7 @@ export class Rehearsal extends Part {
         const now = () => s.node<TaskData>(p, t.id)!
         const tell = (wrong: Wrong[], who: string) => {
           // Where it is handed in already, the same findings come back with the answer.
-          if (!wrong.length || info.signal.aborted || now().status !== 'building') return
+          if (!wrong.length || info.signal.aborted || now().status !== 'building') return false
           s.setStatus(
             p,
             t.id,
@@ -169,8 +194,9 @@ export class Rehearsal extends Part {
             info.run,
           )
           inbox.tell(
-            `${who} your work as it stood when its tests first passed. You may have changed some of this since. Put right what is still so, before you hand in:\n\n${wrong.map((w) => w.text).join('\n\n')}`,
+            `${who} your work as it stood when its tests first passed. You may have changed some of this since. Put right what is still so, before you hand in:\n\n${wrong.map((w) => w.text).join('\n\n')}${this.gates.cases.told(p, t.id)}`,
           )
+          return true
         }
         // The new checks meet the product here for the first time, so one that is itself wrong is put right before it can hold anything up.
         const stop = new AbortController(),
@@ -203,7 +229,9 @@ export class Rehearsal extends Part {
               careful: t.sensitive === true,
               early: true,
             })
-            .then((x) => tell(x.stops.map(notSound), 'An experienced colleague read'))
+            .then((x) => {
+              if (!tell(x.stops.map(notSound), 'An experienced colleague read') && x.stops.length) this.#late.set(key, x)
+            })
             .catch(() => {})
             .finally(() => this.gates.held.delete(sha)),
         )

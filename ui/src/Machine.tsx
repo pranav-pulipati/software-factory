@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
 import { plural } from './format.ts'
 import { still } from './reel.tsx'
-import { World } from './scene/world.ts'
+import { Stage } from './scene/stage.ts'
 import type { Pair } from './scene/layout.ts'
 
 export interface MachinePart {
@@ -36,7 +36,7 @@ function printed(ask: string, answer: string): HTMLCanvasElement {
     .forEach((l, i) => g.fillText(l, 56, 128 + (top.length + i) * 58))
   return c
 }
-const picture = (s: Shot | undefined) =>
+const drawn = (s: Shot | undefined) =>
   new Promise<HTMLImageElement | HTMLCanvasElement | null>((ok) => {
     if (!s?.src) return ok(s?.ask ? printed(s.ask, s.answer ?? '') : null)
     const i = new Image()
@@ -44,6 +44,12 @@ const picture = (s: Shot | undefined) =>
     i.onerror = () => ok(null)
     i.src = s.src
   })
+/** Upside down, as the graphics chip reads it. */
+const picture = async (s: Shot | undefined) => {
+  const i = await drawn(s)
+  return i && createImageBitmap(i, { imageOrientation: 'flipY' }).catch(() => null)
+}
+let canvases = 0
 /** The product as a machine: its parts as blocks on stairs, their files as towers on them, and the way of an action as a light that runs through. `fail` is called where nothing can be drawn in space. */
 export default function Machine({
   parts,
@@ -75,9 +81,10 @@ export default function Machine({
   const box = useRef<HTMLDivElement>(null),
     canvas = useRef<HTMLCanvasElement>(null),
     names = useRef<HTMLDivElement>(null),
-    world = useRef<World>(null),
+    world = useRef<Stage>(null),
     [most, setMost] = useState(0),
     [over, setOver] = useState<number | null>(null),
+    /** Counts the points asked about, so that a late answer is not taken for the newest. */ asked = useRef(0),
     held = useRef<{ x: number; y: number; far: number } | null>(null)
   useEffect(() => {
     const e = box.current!,
@@ -89,11 +96,13 @@ export default function Machine({
     o.observe(e)
     return () => o.disconnect()
   }, [parts])
+  const fresh = useMemo(() => ++canvases, [parts, most, screen])
   useEffect(() => {
     if (!most) return
-    let w: World
+    delete box.current!.dataset['drawn']
+    let w: Stage
     try {
-      w = new World(
+      w = new Stage(
         canvas.current!,
         {
           files: parts.map((p) => p.files),
@@ -103,34 +112,31 @@ export default function Machine({
           screen,
         },
         still(),
-        (at) =>
+        [box.current!.clientWidth, box.current!.clientHeight],
+        (at) => {
+          if (box.current) box.current.dataset['drawn'] = 'yes'
           at.forEach((p, i) => {
             const e = names.current?.children[i] as HTMLElement | undefined
             if (e) e.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, 0)`
-          }),
+          })
+        },
+        fail,
       )
     } catch {
       return fail()
     }
     world.current = w
-    w.size(box.current!.clientWidth, box.current!.clientHeight)
     w.look({ route, gone, lit, open }, ties)
-    const lost = (e: Event) => {
-        e.preventDefault()
-        fail()
-      },
-      seen = new IntersectionObserver(([x]) => w.sight(!!x?.isIntersecting && !document.hidden)),
+    const seen = new IntersectionObserver(([x]) => w.sight(!!x?.isIntersecting && !document.hidden)),
       hidden = () => w.sight(!document.hidden),
       c = canvas.current!
     seen.observe(c)
-    c.addEventListener('webglcontextlost', lost)
     document.addEventListener('visibilitychange', hidden)
     return () => {
       seen.disconnect()
-      c.removeEventListener('webglcontextlost', lost)
       document.removeEventListener('visibilitychange', hidden)
       world.current = null
-      w.dispose()
+      w.end()
     }
   }, [parts, most, screen])
   useEffect(() => world.current?.look({ route, gone, lit, open }, ties), [route, gone, lit, open])
@@ -144,24 +150,28 @@ export default function Machine({
   }, [shots?.[0].src, shots?.[1].src, shots?.[0].ask, shots?.[1].ask, most, parts])
   const at = (e: PointerEvent) => {
     const r = box.current!.getBoundingClientRect()
-    return world.current?.under(e.clientX - r.left, e.clientY - r.top) ?? null
+    return world.current?.under(e.clientX - r.left, e.clientY - r.top) ?? Promise.resolve(null)
   }
   return (
     <div className="machine" ref={box}>
       {/* A new picture needs a new canvas: one that was given up cannot be drawn on again. */}
       <canvas
-        key={`${most} ${parts.length} ${screen}`}
+        key={fresh}
         ref={canvas}
         aria-hidden="true"
         className={over !== null ? 'over' : undefined}
         onPointerDown={(e) => {
           held.current = { x: e.clientX, y: e.clientY, far: 0 }
+          asked.current++
           e.currentTarget.setPointerCapture(e.pointerId)
         }}
         onPointerMove={(e) => {
           const h = held.current
           world.current?.wake()
-          if (!h) return setOver(at(e))
+          if (!h) {
+            const mine = ++asked.current
+            return void at(e).then((n) => mine === asked.current && setOver(n))
+          }
           const dx = e.clientX - h.x,
             dy = e.clientY - h.y
           held.current = { x: e.clientX, y: e.clientY, far: h.far + Math.abs(dx) + Math.abs(dy) }
@@ -169,20 +179,24 @@ export default function Machine({
         }}
         onPointerUp={(e) => {
           const h = held.current,
-            n = h && h.far < 6 ? at(e) : null
+            still = h && h.far < 6
           held.current = null
-          if (n !== null) press(n)
+          if (still) void at(e).then((n) => n !== null && press(n))
         }}
         onPointerCancel={() => (held.current = null)}
-        onPointerLeave={() => setOver(null)}
+        onPointerLeave={() => {
+          asked.current++
+          setOver(null)
+        }}
       />
-      <div className="machine-names" ref={names}>
+      <div className={`machine-names${lit || open !== null || gone > 0 ? ' led' : ''}`} ref={names}>
         {parts.map((p, i) => {
-          const lines = p.files.reduce((a, b) => a + b, 0)
+          const lines = p.files.reduce((a, b) => a + b, 0),
+            here = open === i || (open === null && gone > 0 && route[gone - 1]?.[1] === i)
           return (
             <button
               key={p.name + i}
-              className={`quiet${open === i || (open === null && gone > 0 && route[gone - 1]?.[1] === i) ? ' here' : lit?.has(i) ? ' lit' : ''}${over === i ? ' over' : ''}`}
+              className={`quiet${here ? ' here' : lit?.has(i) ? ' lit' : ''}${over === i ? ' over' : ''}`}
               aria-pressed={open === i}
               aria-label={`${p.name}${p.does ? `: ${p.does}` : ''}. ${plural(p.files.length, 'file')}, ${plural(lines, 'line')}`}
               onClick={() => press(i)}

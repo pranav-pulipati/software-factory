@@ -70,9 +70,6 @@ details[open]:not(.record) > summary::before { rotate: 135deg; }
 .status-running, .status-queued { color: var(--accent); }
 .status-waiting, .status-parked, .status-sev-medium { color: var(--stale); }
 .entries summary > span { margin-right: 14px; }
-.outside h3 { margin: 18px 0 6px; }
-.outside ul { list-style: none; margin: 0 0 10px; padding: 0; }
-.outside li { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 560px; padding: 6px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .outside form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; max-width: 560px; }
 .outside label { display: grid; gap: 4px; flex: 1 1 180px; min-width: 0; }
 .terminal-note { margin: 0; padding: 6px 12px; color: var(--muted); font-size: 13px; }

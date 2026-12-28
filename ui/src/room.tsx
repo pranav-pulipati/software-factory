@@ -68,3 +68,20 @@ export const Room = ({ shade, working }: { shade: string | undefined; working: b
     {shade && <img key={shade} src={shade} alt="" />}
   </div>
 )
+
+let side = localStorage.getItem('factory.side') !== 'away'
+const listening = new Set<() => void>()
+/** Whether the sidebar is out. It stays as the owner left it. */
+export const useSide = () =>
+  useSyncExternalStore(
+    (l) => {
+      listening.add(l)
+      return () => listening.delete(l)
+    },
+    () => side,
+  )
+export const toggleSide = () => {
+  side = !side
+  localStorage.setItem('factory.side', side ? 'out' : 'away')
+  for (const l of listening) l()
+}

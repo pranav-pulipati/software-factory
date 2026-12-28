@@ -1,4 +1,4 @@
-# The look of Factory
+# The look of Ptah
 
 The owner pinned the material: glass and moulded surfaces, a desktop app. This file says how they are used, so that a new screen looks like it belongs.
 
@@ -6,9 +6,13 @@ The owner pinned the material: glass and moulded surfaces, a desktop app. This f
 
 Quiet graphite surfaces, all of one make, and colour that is small and says something, as in the best apps on a Mac. The owner asked for black and grey glass on 25 December 2026 and, the same evening, for colour in it, for polished controls and for nothing bland. A card tinted all over was tried and thrown away: it looked like a neon dashboard. Colour is only ever in a sign, a line or a bar. A test refuses colours that are not on the list below.
 
+## What it says about itself
+
+The owner, 28 December 2026: the interface should clearly communicate the product. So the first page says in one sentence what Ptah does, has the place to begin beside it, and shows for the chosen product the whole way with its own numbers: you say it, it plans, it builds, it tests, it runs it (`Path.tsx`). The recording below is called what it is, a test as it was recorded. With no product yet the same five steps say what will happen. Every other page has to answer within one look: what is this, how does it stand, what can I do.
+
 ## The window
 
-`factory open` shows Factory in a window of its own (`window/window.py`, Qt's web engine from the system) that paints no ground, so the desktop is seen through it and the compositor blurs it. The sidebar lets the most through and what is read the least. In a browser, where nothing can be seen through, the room in `room.tsx` stands in for the desktop: graphite, with the product's picture as light and shade only. The window has the three buttons of a Mac in their own colours, grey while another window is in front, is moved by its toolbar, and grows by a double click on it.
+`ptah open` shows Ptah in a window of its own (`window/window.py`, Qt's web engine from the system) that paints no ground, so the desktop is seen through it and the compositor blurs it. The sidebar lets the most through and what is read the least. In a browser, where nothing can be seen through, the room in `room.tsx` stands in for the desktop: graphite, with the product's picture as light and shade only. The window has the three buttons of a Mac in their own colours, grey while another window is in front, is moved by its toolbar, and grows by a double click on it.
 
 ## The frame
 
@@ -80,9 +84,17 @@ Evidence opens large: drag between before and after, or both side by side, throu
 
 ## Getting around
 
-The sidebar is the same everywhere, so nothing moves when you go somewhere. P, I, A, T and H go to the five places, 1 to 8 to the pages of the open product, N makes something new, Ctrl K finds anything. On the page of all products, resting on one in the sidebar shows it.
+The sidebar is the same everywhere, so nothing moves when you go somewhere. P, I, A, T and H go to the five places, 1 to 8 to the pages of the open product, N makes something new, `/` and Ctrl K find anything, `[` puts the sidebar away, Alt with an arrow goes back and forward, `?` shows all keys. Each place is called by what it holds: Products, Inbox, Agents, Timeline, Process. The account is reached from the foot of the sidebar, where the use of the plan stands. On the page of all products, resting on one in the sidebar shows it.
 
-## How we work
+## Activity
+
+What happened to a product, as a line that is read from the top down: what waits, a line for now, then day by day. A change leaves the line, its agents stand on its branch in the colours of their work, and a release joins it again under its number. Beside it stands the one decision that is open. The same record can be played again from the start.
+
+## Settings
+
+Groups of rows: a name and one short line on the left, one control on the right. What is long opens in place. The account page is built the same way: the owner's own Claude account first, an API key folded away.
+
+## The process
 
 The process is a board on which every step is a thing: who works there, what has to be true before work goes on, and whether the owner is asked. Work that fails goes back along a dashed line. Steps of the owner stand among the others and can be written in plain words; the sentence shown is a draft until it is applied.
 
@@ -106,7 +118,7 @@ What happens is said in one line under the picture, never on top of it. The line
 
 A product without pages, or a check that opens none, shows what was asked and what came back as plain facts; the exact answer is one press away on the promise's own page. What is being watched is never replaced: a newer recording is offered.
 
-A lit pad is also the mark of Factory itself, beside its name and in the browser's tab.
+The mark of Ptah is a pillar, three bars on a foot: the sign of the craftsman god who made things by naming them. It stands beside the name, at the root of the tree of agents, on what Ptah does itself, and in the browser's tab. It is always drawn in one tone.
 
 Headlines state the verdict and not the name of a page: "Not ready: 23 promises left to prove". Weak checks are part of the verdict. Keys and tokens that a check was handed are not shown, and nothing written for a machine reaches the feed.
 

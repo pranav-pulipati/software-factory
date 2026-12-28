@@ -29,7 +29,7 @@ export function checkTarget(t: { host?: unknown; port?: unknown }): Target {
 }
 
 /** Runs one command on the owner's server with the owner's own ssh, keys and known hosts. It never answers a question or accepts an unknown host. */
-function ssh(
+export function ssh(
   host: string,
   args: string[],
   o: { input?: string; from?: NodeJS.ReadableStream; timeoutMs?: number; signal?: AbortSignal; options?: string[] } = {},

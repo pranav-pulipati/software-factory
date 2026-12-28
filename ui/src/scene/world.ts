@@ -17,7 +17,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshPhysicalMaterial,
-  PCFSoftShadowMap,
+  PCFShadowMap,
   PerspectiveCamera,
   PlaneGeometry,
   PMREMGenerator,
@@ -49,7 +49,7 @@ export interface Built {
 }
 export interface Look {
   /** The way of the action, place after place. -1 is the screen. */ route: Pair[]
-  /** How many of its steps are gone. 0: all of it is shown, again and again. -1: no order is known, so nothing moves along it. */ gone: number
+  /** How many of its steps are gone. 0: all of it is shown, again and again. -1: no order is known: lights run along all of it, each on its own. */ gone: number
   /** Parts it runs through. */ lit: Set<number> | null
   /** The part that was chosen. */ open: number | null
 }
@@ -65,8 +65,7 @@ gl_FragColor = vec4(mix(tint, vec3(1.), c * .75), clamp(base + c, 0., 1.)); }`
 const smooth = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : 1 - Math.pow(1 - t, 4))
 
 function glow(): Texture {
-  const c = document.createElement('canvas')
-  c.width = c.height = 128
+  const c = new OffscreenCanvas(128, 128)
   const g = c.getContext('2d')!,
     r = g.createRadialGradient(64, 64, 0, 64, 64, 64)
   r.addColorStop(0, 'rgba(255,255,255,1)')
@@ -111,6 +110,8 @@ export class World {
   #last = 0
   #frame = 0
   #seen = true
+  /** Its materials are made ready alongside, so that the page does not stand still for them. */ #ready: 'no' | 'soon' | 'yes' = 'no'
+  #over = false
   /** When somebody last did something with it. */ #touched = 0
   #size = new Vector2(1, 1)
   #turn = { x: 0, y: 0, tx: 0, ty: 0 }
@@ -121,21 +122,21 @@ export class World {
   /** How much of its right side something else covers, in pixels, and how far it has moved aside for it. */ #room = 0
   #aside = 0
   #place: (at: { x: number; y: number }[]) => void
-  constructor(canvas: HTMLCanvasElement, built: Built, still: boolean, place: (at: { x: number; y: number }[]) => void) {
+  constructor(canvas: OffscreenCanvas, built: Built, still: boolean, place: (at: { x: number; y: number }[]) => void) {
     this.#still = still
     this.#place = place
     this.plan = stairs(built.layer, built.ties, built.most)
     const r = (this.#r = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' }))
     r.toneMapping = ACESFilmicToneMapping
-    r.toneMappingExposure = 1.05
+    r.toneMappingExposure = 1.2
     r.shadowMap.enabled = true
-    r.shadowMap.type = PCFSoftShadowMap
+    r.shadowMap.type = PCFShadowMap
     const made = new PMREMGenerator(r)
     this.#scene.environment = made.fromScene(new RoomEnvironment(), 0.03).texture
-    this.#scene.environmentIntensity = 0.68
+    this.#scene.environmentIntensity = 0.95
     made.dispose()
-    const key = new DirectionalLight('#fff4e6', 2.3),
-      rim = new DirectionalLight('#9fc4ff', 1.5)
+    const key = new DirectionalLight('#fff4e6', 2.9),
+      rim = new DirectionalLight('#c9d6ea', 1.5)
     key.position.set(-9, 17, 9)
     rim.position.set(12, 7, -14)
     key.castShadow = true
@@ -153,7 +154,15 @@ export class World {
     this.#spark.scale.setScalar(1.25)
     this.#spark.visible = false
     this.#scene.add(this.#spark)
-    this.#born = performance.now()
+  }
+  #prepare() {
+    this.#ready = 'soon'
+    void this.#r.compileAsync(this.#scene, this.#camera).then(() => {
+      this.#ready = 'yes'
+      if (this.#over) return this.dispose()
+      this.#born = this.#since = performance.now()
+      this.#go()
+    })
   }
   /** The stairs it stands on. */
   #steps() {
@@ -197,7 +206,7 @@ export class World {
       const body = new Mesh(
         slab,
         new MeshPhysicalMaterial({
-          color: '#34363c',
+          color: '#42454d',
           metalness: 0.55,
           roughness: 0.3,
           clearcoat: 1,
@@ -246,15 +255,17 @@ export class World {
     this.#all.add(g)
   }
   /** What the screen shows when the action begins and when it is over. */
-  shots(begin: TexImageSource | null, end: TexImageSource | null) {
+  shots(begin: ImageBitmap | null, end: ImageBitmap | null) {
     this.#shots.forEach((t) => t?.dispose())
     this.#shots = [begin, end].map((src) => {
       if (!src) return null
-      const t = new Texture(src as HTMLImageElement)
+      const t = new Texture(src)
+      // It comes upside down already.
+      t.flipY = false
       t.colorSpace = SRGBColorSpace
       t.anisotropy = 8
       // The top of a page says most, so what does not fit is left out below.
-      const { width: w, height: h } = src as HTMLImageElement,
+      const { width: w, height: h } = src,
         seen = Math.min(1, w / 1.6 / h),
         across = Math.min(1, (h * 1.6) / w)
       t.repeat.set(across, seen)
@@ -334,10 +345,11 @@ export class World {
       this.#lay(open === null ? next.route : ties.filter(([a, b]) => a === open || b === open))
     if (was.route !== next.route || was.gone !== next.gone || was.open !== open) this.#since = performance.now()
     this.#show()
+    if (this.#ready === 'no') this.#prepare()
     this.#go()
   }
-  size(w: number, h: number) {
-    this.#r.setPixelRatio(Math.min(2, devicePixelRatio))
+  size(w: number, h: number, dots: number) {
+    this.#r.setPixelRatio(Math.min(2, dots))
     this.#r.setSize(w, h, false)
     this.#size.set(w, h)
     this.#camera.aspect = w / h
@@ -375,7 +387,7 @@ export class World {
       high = 160
     for (let i = 0; i < 24; i++) {
       this.#far = (low + high) / 2
-      this.#stay(0, 0)
+      this.#stay(this.#turn.x, this.#turn.y)
       const seen = must.map((v) => v.clone().project(this.#camera)),
         side = (k: 'x' | 'y') => [Math.min(...seen.map((q) => q[k])), Math.max(...seen.map((q) => q[k]))] as const,
         [l, r] = side('x'),
@@ -424,7 +436,7 @@ export class World {
     this.#go()
   }
   #go() {
-    if (!this.#frame && this.#seen) this.#frame = requestAnimationFrame((t) => this.#draw(t))
+    if (!this.#frame && this.#seen && this.#ready === 'yes') this.#frame = requestAnimationFrame((t) => this.#draw(t))
   }
   #draw(now: number) {
     this.#frame = 0
@@ -452,9 +464,21 @@ export class World {
         head = run < 1500 || leg >= route.length ? -1 : t - leg
       }
     }
+    // Where only is known what uses what, a few lights are on their way at any time, one after another.
+    const loose = open === null && gone < 0 && !this.#still,
+      round = Math.max(5, this.#legs.length * 0.3)
     this.#legs.forEach((l, i) => {
-      const u = l.mesh.material.uniforms,
-        want = open !== null ? 0.6 : gone > 0 ? (i < gone - 1 ? 0.55 : i === gone - 1 ? (head < 0 ? 0.85 : 0.18) : 0.14) : 0.42
+      const u = l.mesh.material.uniforms
+      if (loose) {
+        const t = (Math.max(0, run / 1000 - 1.4) + round - ((i * 0.618) % 1) * round) % round,
+          at = run < 1400 ? -1 : t / 1.15
+        u['head']!.value = at < 1.9 ? at : -1
+        u['base']!.value = Math.min(0.42, 5 / this.#legs.length)
+        const p = l.pair[1] >= 0 ? this.#pieces[l.pair[1]]! : null
+        if (p && at > 0.95 && at < 1.1 && now - p.hit > 1500) p.hit = now
+        return
+      }
+      const want = open !== null ? 0.6 : gone > 0 ? (i < gone - 1 ? 0.55 : i === gone - 1 ? (head < 0 ? 0.85 : 0.18) : 0.14) : 0.42
       u['head']!.value = i === leg ? head : !gone && i === leg - 1 ? 1 + head : -1
       u['base']!.value += (want - u['base']!.value) * (this.#still ? 1 : Math.min(1, step * 7))
     })
@@ -474,15 +498,17 @@ export class World {
       led = open !== null || !!lit
     let moving = false
     this.#pieces.forEach((p, i) => {
-      const on = open !== null ? (i === open ? 1 : with_.has(i) ? 0.45 : 0) : i === here ? 1 : lit?.has(i) ? 0.45 : 0
+      const on =
+        open !== null ? (i === open ? 1 : with_.has(i) ? 0.45 : 0) : i === here ? 1 : lit?.has(i) ? (route.length ? 0.45 : 0.78) : 0
       p.on += (on - p.on) * (this.#still ? 1 : Math.min(1, step * 6))
       const m = p.files.material
       // What the way goes through is bright metal; only where the light is now takes its colour.
       m.color.lerpColors(led ? DARK : STEEL, STEEL, Math.min(1, p.on / 0.45)).lerp(LIGHT, Math.max(0, (p.on - 0.45) / 0.55))
+      const came = this.#still ? 0 : Math.max(0, 1 - (now - p.hit) / 1100)
       m.emissive.copy(LIGHT)
-      m.emissiveIntensity = Math.max(0, (p.on - 0.45) / 0.55) * 0.5
-      p.edge.material.color.lerpColors(WHITE, LIGHT, p.on)
-      p.edge.material.opacity = 0.1 + p.on * 0.75
+      m.emissiveIntensity = Math.max((p.on - 0.45) / 0.55, came * 0.7, 0) * 0.5
+      p.edge.material.color.lerpColors(WHITE, LIGHT, Math.max(p.on, came))
+      p.edge.material.opacity = 0.16 + Math.max(p.on, came) * 0.7
       // The towers grow once when the page opens, and a wave goes through them when the light arrives.
       const wave = (now - p.hit) / 1000
       if (born < 2300 || wave < 1.3) {
@@ -503,6 +529,8 @@ export class World {
       at = here !== null && here >= 0 ? this.plan.at[here]! : null
     t.x += (t.tx - t.x) * ease
     t.y += (t.ty - t.y) * ease
+    // Seen from another side it takes up another space, and it still has to be all in the picture.
+    if (Math.abs(t.tx - t.x) + Math.abs(t.ty - t.y) > 1e-4) this.#fit()
     V1.copy(this.#aim)
     if (at) V1.lerp(V2.set(at.x, at.y, at.z), 0.12)
     EYE.lerp(V1, EYE.lengthSq() ? ease * 0.5 : 1)
@@ -524,7 +552,10 @@ export class World {
   }
   dispose() {
     this.#seen = false
+    this.#over = true
     cancelAnimationFrame(this.#frame)
+    // Taking its materials away while they are being made would leave the wait without an end.
+    if (this.#ready === 'soon') return
     this.#shots.forEach((t) => t?.dispose())
     this.#scene.traverse((o) => {
       const m = o as Mesh

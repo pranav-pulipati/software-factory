@@ -363,6 +363,7 @@ Keep it as small as the contract allows: no layer, option or helper that has one
         ...(Intent.isOpen(t) ? [this.intent.tool(p, t.id)] : []),
         ...(pages ? [this.#pagesTool(p, info, t, inbox, pages, half)] : []),
         ...this.checks.objectTool(p),
+        ...(this.source(p) && t.direct && !t.whole ? [this.gates.cases.tool(p, t.id, info)] : []),
         hand.tool,
       ],
       going:
@@ -429,7 +430,7 @@ Keep it as small as the contract allows: no layer, option or helper that has one
       work.catch(() => {})
       return { summary: '', accepted: true }
     }
-    if (!hand.accepted) await repo.commit(name, `${t.title}\n\n${out.summary}\n\nTask: ${t.id}`, `Factory builder <builder@factory.local>`)
+    if (!hand.accepted) await repo.commit(name, `${t.title}\n\n${out.summary}\n\nTask: ${t.id}`, `Ptah builder <builder@ptah.local>`)
     return { summary: out.summary as string, accepted: hand.accepted }
   }
   #designTool(p: string, id: string, design: Promise<unknown>): Tool {
@@ -448,13 +449,11 @@ Keep it as small as the contract allows: no layer, option or helper that has one
   }
   /** Lets a builder have its work judged without ending its session, so that what it knows is still there when something has to be fixed. */
   handIn(p: string, info: StepInfo, id: string, checks: Promise<unknown>, inbox: Inbox) {
-    let release = () => {}
+    const { promise: done, resolve } = Promise.withResolvers<null>()
     const hand = {
       accepted: false,
       tool: null as unknown as Tool,
-      done: new Promise<null>((ok) => {
-        release = () => ok(null)
-      }),
+      done,
     }
     let times = 0,
       judging: ReturnType<Tool['run']> | null = null
@@ -488,7 +487,7 @@ Keep it as small as the contract allows: no layer, option or helper that has one
             times--
             return 'design'
           }
-          await this.repo(p).commit(safeName(id), `${summary}\n\nTask: ${id}`, 'Factory builder <builder@factory.local>')
+          await this.repo(p).commit(safeName(id), `${summary}\n\nTask: ${id}`, 'Ptah builder <builder@ptah.local>')
           return await this.#verifyTask(p, info, id, summary, inbox, checks)
         } catch (e) {
           if (!(e instanceof Suspend)) throw e
@@ -509,14 +508,14 @@ Keep it as small as the contract allows: no layer, option or helper that has one
       }
       if (r.ok) {
         hand.accepted = true
-        release()
+        resolve(null)
         return {
           text: 'Accepted: every promise holds on a clean build, and the work is on the main branch. Finish now, without further changes.',
         }
       }
       this.store.setStatus(p, id, 'building', { attempts: times + 1 }, 'builder', info.run)
       return {
-        text: `Not accepted yet. What independent verification observed:\n\n${r.feedback}\n\nFind the cause, fix it, and hand in again.${this.source(p) ? ' Never bend right work to a finding that the repository itself contradicts: use `object`.' : ''}${this.#finishing.has(`${p} ${id}`) ? ' The rest is still being tried. If more does not hold, a message tells you while you work.' : ''}`,
+        text: `Not accepted yet. What independent verification observed:\n\n${r.feedback}\n\nFind the cause, fix it, and hand in again.${this.gates.cases.told(p, id)}${this.source(p) ? ' Never bend right work to a finding that the repository itself contradicts: use `object`.' : ''}${this.#finishing.has(`${p} ${id}`) ? ' The rest is still being tried. If more does not hold, a message tells you while you work.' : ''}`,
       }
     }
     return hand
@@ -611,8 +610,8 @@ Keep it as small as the contract allows: no layer, option or helper that has one
       const sha = await repo.squash(
         name,
         base,
-        `${t.title}\n\n${summary}\n\nTask: ${t.id}\nClaims: ${t.claims.join(', ') || 'none'}`,
-        'Factory builder <builder@factory.local>',
+        `${this.place.called(p, t)}\n\n${summary}\n\nTask: ${t.id}\nClaims: ${t.claims.join(', ') || 'none'}`,
+        'Ptah builder <builder@ptah.local>',
       )
       const before = new Set((await repo.special(base)).map((x) => `${x.entry} ${x.path}`)),
         special = (await repo.special(sha)).filter((x) => !before.has(`${x.entry} ${x.path}`)).map((x) => x.path)
@@ -692,7 +691,7 @@ Keep it as small as the contract allows: no layer, option or helper that has one
           if (t.direct)
             beside.reviewing = this.gates.review(p, info, { sha, dir: repo.dir(name), build: dir, ...(t.whole ? { whole: t.id } : {}) })
           if (t.direct)
-            beside.reading = Promise.allSettled([this.rehearsal.early.get(`${p} ${id}`)]).then(() =>
+            beside.reading = this.rehearsal.afterwards(`${p} ${id}`, () =>
               this.gates.read(p, info, {
                 key: t.id,
                 sha,

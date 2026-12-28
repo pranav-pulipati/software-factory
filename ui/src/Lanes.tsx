@@ -1,12 +1,14 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import type { Role, WorkAgent, WorkRun } from '../../src/kernel/types.ts'
 import { post } from './api.ts'
 import { ROLE, money, plural } from './format.ts'
 import { lanes } from './lanes.ts'
-import { Sign, WORK } from './marks.tsx'
+import { Sign } from './marks.tsx'
+import { WORK } from './trades.ts'
 import { href } from './router.ts'
 import { trace } from './schematic.ts'
-import { doing, workName } from './sentences.ts'
+import { doing, waitsFor, workName } from './sentences.ts'
 import { ActionError, Icon, useAction } from './ui.tsx'
 
 /** Seconds only matter in the first minute. */
@@ -20,7 +22,7 @@ const held = (r: WorkRun) =>
   r.run.status === 'waiting'
     ? 'Waiting for you'
     : r.run.status === 'parked'
-      ? 'Waiting for the model limit to reset'
+      ? waitsFor(r.run.error)
       : r.run.status === 'queued'
         ? 'Waiting for its turn'
         : null
@@ -99,7 +101,7 @@ const HIGH = 34,
   BAR = 24,
   TOP = 26
 /** One lane for each agent on a common clock. Lines show who asked for whom; the line of now goes through everybody at work. */
-function Chart({ agents }: { agents: WorkAgent[] }) {
+function Chart({ agents, play, done }: { agents: WorkAgent[]; play: number; done: () => void }) {
   const box = useRef<HTMLDivElement>(null),
     [width, setWidth] = useState(0)
   useLayoutEffect(() => {
@@ -108,6 +110,39 @@ function Chart({ agents }: { agents: WorkAgent[] }) {
     o.observe(e)
     return () => o.disconnect()
   }, [])
+  // Played again: the line of then goes through the work, and what it has not reached yet is only a shadow.
+  const all = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const e = box.current!,
+      whole = e.clientWidth
+    if (!play || !whole) return
+    let frame = 0,
+      start = 0
+    const names = [...all.current!.querySelectorAll<HTMLElement>('li')],
+      bars = [...e.querySelectorAll<HTMLElement>('.stint')],
+      step = (now: number) => {
+        start ||= now
+        const t = Math.min(1, (now - start) / play),
+          x = (whole - 6) * (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2)
+        e.style.setProperty('--then', `${x}px`)
+        const at = new Set<string>()
+        for (const b of bars) {
+          const on = x >= b.offsetLeft && x <= b.offsetLeft + (b.firstElementChild as HTMLElement).offsetWidth
+          b.classList.toggle('at', on)
+          if (on) at.add(b.dataset['lane']!)
+        }
+        names.forEach((n, i) => n.classList.toggle('at', at.has(String(i))))
+        if (t < 1) frame = requestAnimationFrame(step)
+        else done()
+      }
+    all.current!.dataset['playing'] = ''
+    frame = requestAnimationFrame(step)
+    return () => {
+      cancelAnimationFrame(frame)
+      delete all.current?.dataset['playing']
+      for (const n of [...names, ...bars]) n.classList.remove('at')
+    }
+  }, [play, width > 0])
   const l = lanes(agents, Math.max(60, width - 6), Date.now()),
     tall = TOP + l.lanes.length * HIGH,
     size = parseFloat(getComputedStyle(document.documentElement).fontSize) * 0.8215 * 0.56,
@@ -133,7 +168,7 @@ function Chart({ agents }: { agents: WorkAgent[] }) {
     return { at: [x, edge] as const, d: trace([[x, edge], [x, mid(c)], [c.x, mid(c)]]) } // prettier-ignore
   }
   return (
-    <div className="lanes" style={{ height: tall + 4 }}>
+    <div className="lanes" ref={all} style={{ height: tall + 4 }}>
       <ul>
         {l.lanes.map((x, i) => (
           <li key={x.ids[0]} style={{ top: TOP + i * HIGH, height: BAR }}>
@@ -156,49 +191,53 @@ function Chart({ agents }: { agents: WorkAgent[] }) {
               </i>
             ))}
             {l.now !== null && <i className="now-at" style={{ left: l.now }} />}
-            {l.bars.map((b) => {
-              const a = agents[b.i]!,
-                live = a.ended === null,
-                took = lasted(a.started, a.ended),
-                word = TASK[a.role],
-                room = (s: string) => s.length * size + 18,
-                says =
-                  b.w >= room(`${word} ${took}`)
-                    ? 'in'
-                    : b.free >= room(took) && !passed(b, room(took))
-                      ? 'out'
-                      : b.w >= room(took)
-                        ? 'time'
-                        : ''
-              return (
-                <a
-                  key={a.id}
-                  href={href(a.project, 'operate', { run: a.run, session: a.id })}
-                  className={`stint w-${WORK[a.role]}${live ? ' live' : ''}${a.status === 'failed' ? ' cut' : ''}`}
-                  style={{ left: b.x, top: TOP + b.lane * HIGH, height: BAR }}
-                  title={`${ROLE[a.role]}, ${took}${a.task ? `. ${a.task}` : ''}`}
-                  aria-label={`${ROLE[a.role]}: ${live ? doing(a.did) : a.status === 'failed' ? 'stopped' : word}, ${took}`}
-                >
-                  <i style={{ width: b.w }}>
-                    {says === 'in' && <strong>{word}</strong>}
-                    {(says === 'in' || says === 'time') && <span>{took}</span>}
-                  </i>
-                  {b.ahead > 2 && <i className="ahead" style={{ width: b.ahead }} />}
-                  {says === 'out' && <span className="after">{took}</span>}
-                </a>
-              )
-            })}
-            <svg width={width} height={tall} aria-hidden="true">
-              {l.links.map((x) => {
-                const { at, d } = link(x)
+            <i className="now-at then-at" />
+            <div className="stints">
+              {l.bars.map((b) => {
+                const a = agents[b.i]!,
+                  live = a.ended === null,
+                  took = lasted(a.started, a.ended),
+                  word = TASK[a.role],
+                  room = (s: string) => s.length * size + 18,
+                  says =
+                    b.w >= room(`${word} ${took}`)
+                      ? 'in'
+                      : b.free >= room(took) && !passed(b, room(took))
+                        ? 'out'
+                        : b.w >= room(took)
+                          ? 'time'
+                          : ''
                 return (
-                  <g key={`${x.from} ${x.to}`} className={agents[x.to]!.ended === null ? 'live' : undefined}>
-                    <path d={d} />
-                    <circle cx={at[0]} cy={at[1]} r="2.75" />
-                  </g>
+                  <a
+                    key={a.id}
+                    data-lane={b.lane}
+                    href={href(a.project, 'operate', { run: a.run, session: a.id })}
+                    className={`stint w-${WORK[a.role]}${live ? ' live' : ''}${a.status === 'failed' ? ' cut' : ''}`}
+                    style={{ left: b.x, top: TOP + b.lane * HIGH, height: BAR }}
+                    title={`${ROLE[a.role]}, ${took}${a.task ? `. ${a.task}` : ''}`}
+                    aria-label={`${ROLE[a.role]}: ${live ? doing(a.did) : a.status === 'failed' ? 'stopped' : word}, ${took}`}
+                  >
+                    <i style={{ width: b.w }}>
+                      {says === 'in' && <strong>{word}</strong>}
+                      {(says === 'in' || says === 'time') && <span>{took}</span>}
+                    </i>
+                    {b.ahead > 2 && <i className="ahead" style={{ width: b.ahead }} />}
+                    {says === 'out' && <span className="after">{took}</span>}
+                  </a>
                 )
               })}
-            </svg>
+              <svg width={width} height={tall} aria-hidden="true">
+                {l.links.map((x) => {
+                  const { at, d } = link(x)
+                  return (
+                    <g key={`${x.from} ${x.to}`} className={agents[x.to]!.ended === null ? 'live' : undefined}>
+                      <path d={d} />
+                      <circle cx={at[0]} cy={at[1]} r="2.75" />
+                    </g>
+                  )
+                })}
+              </svg>
+            </div>
           </>
         )}
       </div>
@@ -207,13 +246,43 @@ function Chart({ agents }: { agents: WorkAgent[] }) {
 }
 
 /** One piece of work: closed it says where it stands, open it shows who works for whom. */
-export function Flight({ r, joint }: { r: WorkRun; joint?: Record<string, string> }) {
+/** All of it in one small picture: who worked when, each kind of agent on a line of its own. */
+function Course({ agents }: { agents: WorkAgent[] }) {
+  const l = lanes(agents, 1000, Date.now()),
+    n = Math.max(1, l.lanes.length)
+  return (
+    <span
+      className="course"
+      role="img"
+      aria-label={`Worked on it: ${[...new Set(agents.map((a) => ROLE[a.role]))].join(', ')}`}
+      style={{ height: n * 4 - 1 }}
+    >
+      {l.bars.map((b) => (
+        <i key={b.i} className={`w-${WORK[agents[b.i]!.role]}`} style={{ left: `${b.x / 10}%`, width: `${b.w / 10}%`, top: b.lane * 4 }} />
+      ))}
+    </span>
+  )
+}
+
+export function Flight({
+  r,
+  joint,
+  first = false,
+  face,
+}: {
+  r: WorkRun
+  joint?: Record<string, string>
+  /** It stands open, and shows once how it went. */ first?: boolean
+  /** The product it is for, where nothing beside it says so. */ face?: ReactNode
+}) {
   const live = isLive(r),
-    [open, setOpen] = useState(live),
+    [open, setOpen] = useState(live || first),
+    [play, setPlay] = useState(!live && first && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 1900 : 0),
     working = r.agents.filter((a) => a.status === 'running'),
     cost = r.agents.reduce((s, a) => s + a.costUsd, 0),
     roles = [...new Map(r.agents.map((a) => [a.role, a])).keys()],
-    lead = working[0]
+    lead = working[0],
+    calls = r.agents.length + r.more
   const time = live
       ? lasted(r.run.created, null)
       : r.run.status === 'done'
@@ -221,11 +290,20 @@ export function Flight({ r, joint }: { r: WorkRun; joint?: Record<string, string
         : r.run.status === 'failed' || r.run.status === 'cancelled'
           ? 'Stopped'
           : null,
-    stands = held(r) ?? (lead ? doing(lead.did) : live ? (r.now ?? 'The factory is checking') : null)
+    stands = held(r) ?? (lead ? doing(lead.did) : live ? (r.now ?? 'Ptah is checking') : null)
   return (
     <article className={`flight${live ? ' live' : ''}`} {...joint} data-work={lead ? WORK[lead.role] : undefined}>
       <header>
+        {face}
         <a href={href(r.run.project, 'operate', { run: r.run.id })}>{workName(r.run)}</a>
+        {!open && !live && <Course agents={r.agents} />}
+        {!open && !live && time && <time>{time}</time>}
+        {open && !live && r.agents.length > 1 && (
+          <button className="again" onClick={() => setPlay(play ? 0 : Math.min(9000, 2500 + r.agents.length * 450))}>
+            <Icon name={play ? 'pause' : 'play'} />
+            {play ? 'Stop' : 'Watch it'}
+          </button>
+        )}
         {r.met && (
           <span className="flight-met">
             <i aria-hidden="true">
@@ -238,23 +316,28 @@ export function Flight({ r, joint }: { r: WorkRun; joint?: Record<string, string
           className="quiet icon-button"
           aria-expanded={open}
           aria-label={open ? 'Hide who did what' : 'Show who did what'}
-          onClick={() => setOpen(!open)}
+          onClick={() => {
+            setPlay(0)
+            setOpen(!open)
+          }}
         >
           <Icon name="chevron" />
         </button>
       </header>
-      {!open && (
+      {!open && (live || stands) && (
         <p className="flight-line">
-          <span className="crew" aria-label={roles.map((x) => ROLE[x]).join(', ')}>
-            {roles.map((x) => (
-              <Sign key={x} of={x} />
-            ))}
-          </span>
+          {roles.length > 0 && (
+            <span className="crew" aria-label={roles.map((x) => ROLE[x]).join(', ')}>
+              {roles.map((x) => (
+                <Sign key={x} of={x} />
+              ))}
+            </span>
+          )}
           {stands && <span>{stands}</span>}
           {time && <time>{time}</time>}
         </p>
       )}
-      {open && r.agents.length > 0 && <Chart agents={r.agents} />}
+      {open && r.agents.length > 0 && <Chart agents={r.agents} play={play} done={() => setPlay(0)} />}
       {open && (
         <div className="flight-now">
           {working.map((a) => (
@@ -271,7 +354,7 @@ export function Flight({ r, joint }: { r: WorkRun; joint?: Record<string, string
             <div>
               <Sign of={r.run.status === 'waiting' ? 'you' : 'factory'} />
               <p>
-                <strong>{r.run.status === 'waiting' ? 'You' : 'Factory'}</strong>
+                <strong>{r.run.status === 'waiting' ? 'You' : 'Ptah'}</strong>
                 <span>{r.run.status === 'waiting' ? 'It goes on once you have decided' : stands}</span>
               </p>
               {r.run.status === 'waiting' && (
@@ -292,8 +375,8 @@ export function Flight({ r, joint }: { r: WorkRun; joint?: Record<string, string
             </div>
           )}
           <div>
-            <dt>Agents</dt>
-            <dd>{r.agents.length + r.more}</dd>
+            <dt>{calls > roles.length ? 'Agents called' : 'Agents'}</dt>
+            <dd>{calls > roles.length ? plural(calls, 'time') : calls}</dd>
           </div>
           {cost > 0 && !r.more && (
             <div>

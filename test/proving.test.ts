@@ -33,7 +33,16 @@ class Tries extends Dev {
           summary: '',
           touches: [],
           earlier: [],
-          issues: [{ title: 'Undo gives a wrong sum', severity: 'medium', detail: 'Seen', file: 'index.mjs' }],
+          issues: [
+            {
+              title: 'Undo gives a wrong sum',
+              severity: 'medium',
+              detail: 'Seen',
+              file: 'index.mjs',
+              ...(/others depend on/.test(r.system) ? { broke: false } : {}),
+              ...((r.tools ?? []).some((t) => t.name === 'run') ? { seen: true } : {}),
+            },
+          ],
         }
   }
   override async run(r: AgentRequest): Promise<AgentResult> {

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync, existsSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createApp } from '../src/app.ts'
@@ -640,25 +640,34 @@ class Watched extends Dev {
   heard: string[] = []
   deaf: boolean
   late: boolean
+  moves: boolean
+  ignores: boolean
+  handed = Promise.withResolvers<void>()
   constructor(how: {
     /** Hands in without waiting for the reader. */ deaf?: boolean
     /** The fault comes only after the first look. */ late?: boolean
+    /** Goes on with something else before handing in. */ moves?: boolean
+    /** Is told of the fault in time, and hands in all the same. */ ignores?: boolean
   }) {
     super()
     this.deaf = how.deaf === true
     this.late = how.late === true
+    this.moves = how.moves === true
+    this.ignores = how.ignores === true
   }
   override async run(r: AgentRequest): Promise<AgentResult> {
     const LEFT = '// leftover\n'
     if (/most experienced engineer/.test(r.system)) {
-      if (this.deaf) await new Promise((ok) => setTimeout(ok, 300))
+      // Its early look ends only once the work was handed in, however busy the computer is.
+      if (this.deaf) await this.handed.promise
       const added = r.prompt.split('\n').some((l) => l === `+${LEFT.trim()}`),
+        there = readFileSync(join(r.cwd!, 'now/index.mjs'), 'utf8').includes(LEFT.trim()),
         known = /Your earlier findings/.test(r.prompt)
       this.senior = [
         {
           summary: 'Read',
           touches: [],
-          earlier: known ? [{ number: 1, resolved: !added }] : [],
+          earlier: known ? [{ number: 1, resolved: !there }] : [],
           issues: added && !known ? [{ title: 'A leftover', severity: 'medium', detail: 'Remove it', file: 'index.mjs' }] : [],
         },
       ]
@@ -677,6 +686,7 @@ class Watched extends Dev {
         run: 'node --test',
       })
     const hand = async () => {
+      setTimeout(() => this.handed.resolve(), 200)
       this.said.push(await use(r, 'hand_in', { summary: 'Shout' }))
     }
     await write(this.late ? '' : LEFT)
@@ -685,8 +695,8 @@ class Watched extends Dev {
       await write(LEFT)
     } else if (!this.deaf) {
       await heard.promise
-      await write('')
-    }
+      await write(this.ignores ? LEFT + '// more\n' : '')
+    } else if (this.moves) await write(LEFT + '// more\n')
     await hand()
     if (!/^Accepted/.test(this.said[0]!)) {
       await write('')
@@ -698,6 +708,8 @@ class Watched extends Dev {
 for (const [title, how, times] of [
   ['a change is read while its maker still tries it, and what is found is put right before it is handed in', {}, 1],
   ['work that is handed in before the early reading ends is held to what it finds', { deaf: true }, 2],
+  ['what the early reading finds after the hand-in goes back at once, without a second look at the same', { deaf: true, moves: true }, 2],
+  ['a fault that its maker was told of and left in stops the hand-in', { ignores: true }, 2],
   ['a fault that comes in after the early reading is still sent back', { late: true }, 2],
 ] as const)
   test(title, async () => {
@@ -721,6 +733,7 @@ for (const [title, how, times] of [
       assert.equal(brain.said.length, times, brain.said.join('\n---\n'))
       assert.match(brain.said.at(-1)!, /^Accepted/)
       if (times > 1) assert.match(brain.said[0]!, /A leftover/)
+      if (brain.moves) assert.equal(brain.read.length, 2, 'the early look, and the one at what lands')
       const t = app.store.node<any>(p, 'change-1.work')!
       assert.ok(
         t.data.caught.some((x: { title: string }) => x.title === 'A leftover'),

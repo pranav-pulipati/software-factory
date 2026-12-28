@@ -221,6 +221,7 @@ export function Guided({ project, guide }: { project: string; guide: Told }) {
             <div className="told-now" aria-live="polite">
               <div key={at}>
                 <b>{name(now, at)}</b>
+                {now.part >= 0 && parts[now.part]!.does && <small>{parts[now.part]!.does}</small>}
                 <p>{typographic(now.says)}</p>
               </div>
             </div>

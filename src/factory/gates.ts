@@ -9,6 +9,7 @@ import { auditCommit, harness, hash, scanSecrets, type Build } from './verify.ts
 import { isManifest } from './audit.ts'
 import { Senior } from './senior.ts'
 import { ownCopy, proves } from './proving.ts'
+import { Cases } from './cases.ts'
 import { Part, type Place, type Issue, blocking, wellBuilt, leftOut, many } from './place.ts'
 import type { Origin } from './origin.ts'
 import type { Checks } from './checks.ts'
@@ -59,6 +60,7 @@ export class Gates extends Part {
   private readonly tools: Tools
   private readonly own: Own
   readonly senior: Senior
+  readonly cases: Cases
   constructor(place: Place, origin: Origin, checks: Checks, tools: Tools, own: Own) {
     super(place)
     this.origin = origin
@@ -66,6 +68,7 @@ export class Gates extends Part {
     this.tools = tools
     this.own = own
     this.senior = new Senior(place.store, place.workforce)
+    this.cases = new Cases(place, tools)
   }
   /** Promises of changes that are not in the product yet. Until they are, nobody expects main to keep them. */
   coming(p: string) {
@@ -80,6 +83,7 @@ export class Gates extends Part {
   #looked = new Map<string, { sha: string; issues: Issue[] }>()
   forget(p: string, id: string) {
     this.senior.forget(p, id)
+    this.cases.forget(p, id)
     this.#looked.delete(`${p} ${id}`)
   }
   /** What was found on a commit that is not main yet, by commit. */
@@ -119,8 +123,9 @@ export class Gates extends Part {
       t = work?.kind === 'task' && w.base && !w.whole ? work.data : undefined
     // In a repository that others depend on, the reader also runs what was there before.
     const beside = !!t && !!this.place.source(p)?.base,
-      own =
-        beside || proves(t) ? { ...(await ownCopy(this.place, this.tools, p, w, info, beside)), ...(beside ? { careful: true } : {}) } : {}
+      copy = beside || proves(t) ? await ownCopy(this.place, this.tools, p, w, info, beside) : null,
+      own = copy ? { ...copy, ...(beside ? { careful: true, beside } : {}) } : {}
+    if (copy && beside) this.cases.lay(p, w.key, copy.dir)
     const r = await this.senior.read(
         p,
         this.repo(p),
@@ -138,6 +143,7 @@ export class Gates extends Part {
         info,
       ),
       left = r.found.filter((x) => !r.stops.includes(x) && !x.old)
+    if (copy && beside) this.cases.keep(p, w.key, w.base!, copy.dir)
     this.gate(
       p,
       'review',

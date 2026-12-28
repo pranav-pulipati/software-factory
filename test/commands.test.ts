@@ -67,7 +67,7 @@ test("when the owner's commits change how it is built, the commands are found ou
   assert.deepEqual([now.build, now.test, now.surface], ['node make.mjs', 'node --test', 'library'])
   assert.ok(app.store.events(p, 0, 1e6).some((e) => e.type === 'commands.learned'))
   assert.equal(app.store.node(p, 'change-1')!.status, 'delivered')
-  assert.match(git('show', 'factory/add-note-a:notes/a.txt'), /a/)
+  assert.match(git('show', 'ptah/add-note-a:notes/a.txt'), /a/)
   assert.notEqual(built(), first)
 
   // Commits that say nothing about the build cost nothing.

@@ -5,7 +5,7 @@ import { refresh } from '../store.ts'
 import { go } from '../router.ts'
 import { when } from '../format.ts'
 import { ActionError, Confirm, useAction } from '../ui.tsx'
-import { Connected } from './GitHub.tsx'
+import { Connected, FromLinear } from './GitHub.tsx'
 import { Orders } from './Orders.tsx'
 
 const later = async (fn: () => Promise<unknown>) => {
@@ -23,49 +23,53 @@ export function Settings({ view }: { view: ProjectView }) {
     <div className="settings">
       <ActionError error={error} />
       <section>
-        <h3>This product</h3>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (name.trim() && name.trim() !== p.name) put({ name: name.trim() })
-          }}
-        >
-          <label>
-            Name
-            <input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
-          </label>
-          <button disabled={busy || !name.trim() || name.trim() === p.name}>Rename</button>
-        </form>
-        <div className="setting">
-          <span>
-            <b id="asks">When a change alters what the product already has to do</b>
-            <small>Releases follow the rules under How we work in any case.</small>
-          </span>
-          <div className="segmented" role="group" aria-labelledby="asks">
-            <button
-              aria-pressed={p.settings.autonomy === 'guided'}
-              disabled={busy}
-              onClick={() => put({ settings: { autonomy: 'guided' } })}
-            >
-              Ask me
-            </button>
-            <button
-              aria-pressed={p.settings.autonomy === 'autonomous'}
-              disabled={busy}
-              onClick={() => put({ settings: { autonomy: 'autonomous' } })}
-            >
-              Go on alone
-            </button>
+        <h3>General</h3>
+        <div className="group-of">
+          <form
+            className="setting"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (name.trim() && name.trim() !== p.name) put({ name: name.trim() })
+            }}
+          >
+            <label htmlFor="called">Name</label>
+            <span className="entry">
+              <input id="called" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
+              {name.trim() !== p.name && <button disabled={busy || !name.trim()}>Rename</button>}
+            </span>
+          </form>
+          <div className="setting">
+            <span>
+              <b id="asks">When a change alters an existing requirement</b>
+              <small>What may be released without you is set under Process.</small>
+            </span>
+            <div className="segmented" role="group" aria-labelledby="asks">
+              <button
+                aria-pressed={p.settings.autonomy === 'guided'}
+                disabled={busy}
+                onClick={() => put({ settings: { autonomy: 'guided' } })}
+              >
+                Ask me
+              </button>
+              <button
+                aria-pressed={p.settings.autonomy === 'autonomous'}
+                disabled={busy}
+                onClick={() => put({ settings: { autonomy: 'autonomous' } })}
+              >
+                Go on alone
+              </button>
+            </div>
           </div>
         </div>
       </section>
       {p.settings.source && <Connected project={p.id} />}
+      <FromLinear project={p.id} />
       <section>
-        <h3>Looked after without asking each time</h3>
+        <h3>Recurring work</h3>
         <Orders view={view} />
       </section>
       <section>
-        <h3>What it may reach</h3>
+        <h3>Network and secrets</h3>
         <Outside view={view} />
       </section>
       {view.liveUrl && (
@@ -75,22 +79,27 @@ export function Settings({ view }: { view: ProjectView }) {
         </section>
       )}
       <section>
-        <h3>Put it away</h3>
-        <div className="setting">
-          <span>Agents stop, and it leaves the list. Nothing is deleted: it stays under Products, among the archived ones.</span>
-          <Confirm
-            confirm="Confirm: archive it"
-            disabled={busy}
-            onConfirm={() =>
-              void act(async () => {
-                await api('PATCH', `/projects/${p.id}`, { archived: true })
-                await refresh()
-                go('#/')
-              })
-            }
-          >
-            Archive this product
-          </Confirm>
+        <h3>Archive</h3>
+        <div className="group-of">
+          <div className="setting">
+            <span>
+              <b>Archive this product</b>
+              <small>Agents stop and it leaves the list. Nothing is deleted, and you can bring it back from Products.</small>
+            </span>
+            <Confirm
+              confirm="Confirm: archive it"
+              disabled={busy}
+              onConfirm={() =>
+                void act(async () => {
+                  await api('PATCH', `/projects/${p.id}`, { archived: true })
+                  await refresh()
+                  go('#/')
+                })
+              }
+            >
+              Archive
+            </Confirm>
+          </div>
         </div>
       </section>
     </div>
@@ -195,76 +204,84 @@ function Outside({ view }: { view: ProjectView }) {
   return (
     <div className="outside">
       <p className="muted">
-        Released versions reach only the hosts listed here, over HTTPS. Agents, builds and tests reach none of them and see only the names
-        of secrets. A change restarts the live version.
+        The released version can reach only these hosts, over HTTPS. Agents and tests reach none of them and never see the value of a
+        secret. Saving restarts the live version.
       </p>
       <ActionError error={error} />
-      <h3>Hosts</h3>
-      {!!hosts.length && (
-        <ul>
-          {hosts.map((h) => (
-            <li key={h}>
-              <code>{h}</code>
-              <button disabled={busy} aria-label={`Remove ${h}`} onClick={() => void saveHosts(hosts.filter((x) => x !== h))}>
-                Remove
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          void saveHosts([...hosts, host])
-        }}
-      >
-        <label>
-          Host name
-          <input
-            value={host}
-            onChange={(e) => setHost(e.target.value)}
-            placeholder="api.example.com"
-            autoComplete="off"
-            spellCheck={false}
-          />
-        </label>
-        <button disabled={busy || !host.trim()}>Allow host</button>
-      </form>
-      <h3>Secrets</h3>
-      {!!view.secrets.length && (
-        <ul>
-          {view.secrets.map((s) => (
-            <li key={s}>
-              <code>{s}</code>
-              <button disabled={busy} aria-label={`Remove ${s}`} onClick={() => void saveSecret(s, '')}>
-                Remove
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          void saveSecret(name.trim(), value)
-        }}
-      >
-        <label>
-          Name
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value.toUpperCase())}
-            placeholder="API_KEY"
-            autoComplete="off"
-            spellCheck={false}
-          />
-        </label>
-        <label>
-          Value
-          <input type="password" value={value} onChange={(e) => setValue(e.target.value)} autoComplete="new-password" />
-        </label>
-        <button disabled={busy || !name.trim() || !value}>Save secret</button>
-      </form>
+      <div className="group-of">
+        {!!hosts.length && (
+          <ul>
+            {hosts.map((h) => (
+              <li key={h} className="setting">
+                <code>{h}</code>
+                <button disabled={busy} aria-label={`Remove ${h}`} onClick={() => void saveHosts(hosts.filter((x) => x !== h))}>
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form
+          className="setting"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void saveHosts([...hosts, host])
+          }}
+        >
+          <label htmlFor="host">Allowed host</label>
+          <span className="entry">
+            <input
+              id="host"
+              value={host}
+              onChange={(e) => setHost(e.target.value)}
+              placeholder="api.example.com"
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <button disabled={busy || !host.trim()}>Allow</button>
+          </span>
+        </form>
+        {!!view.secrets.length && (
+          <ul>
+            {view.secrets.map((s) => (
+              <li key={s} className="setting">
+                <code>{s}</code>
+                <button disabled={busy} aria-label={`Remove ${s}`} onClick={() => void saveSecret(s, '')}>
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form
+          className="setting"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void saveSecret(name.trim(), value)
+          }}
+        >
+          <span id="secret">Secret</span>
+          <span className="entry" role="group" aria-labelledby="secret">
+            <input
+              aria-label="Name of the secret"
+              value={name}
+              onChange={(e) => setName(e.target.value.toUpperCase())}
+              placeholder="API_KEY"
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <input
+              type="password"
+              aria-label="Value of the secret"
+              placeholder="Value"
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              autoComplete="new-password"
+            />
+            <button disabled={busy || !name.trim() || !value}>Save</button>
+          </span>
+        </form>
+      </div>
     </div>
   )
 }

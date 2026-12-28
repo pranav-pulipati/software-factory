@@ -5,6 +5,7 @@ import { callTool } from './broker.ts'
 import {
   AgentError,
   CapacityError,
+  NO_CONNECTION,
   CORRECTIONS,
   wrongWith,
   type AgentRequest,
@@ -133,6 +134,9 @@ export class OpenAIProvider implements Provider {
         }),
       }).catch((e) => {
         r.signal.throwIfAborted()
+        // A refused connection is a server that was never started, which waiting does not mend.
+        if (/^(EAI_AGAIN|ECONNRESET|ENETUNREACH|ENETDOWN|EHOSTUNREACH|ETIMEDOUT)$/.test(e.cause?.code ?? ''))
+          throw new CapacityError(NO_CONNECTION, Date.now() + 15_000, usage)
         throw new AgentError(`${this.name}: ${e.message}`, usage)
       })
       if (res.status === 429 || res.status === 503)

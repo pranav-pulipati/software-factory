@@ -6,7 +6,7 @@ import { refresh, useStore } from '../store.ts'
 import type { Route } from '../router.ts'
 import { Tell } from './AtWork.tsx'
 import { Trade } from '../marks.tsx'
-import { clock, count, duration, modelName, money, when, words } from '../format.ts'
+import { clock, count, duration, modelName, money, plural, when, words } from '../format.ts'
 import { ActionError, coded, Confirm, Problem, useAction, useLoad } from '../ui.tsx'
 import { answered, typographic, workName } from '../sentences.ts'
 import { Prose } from '../prose.tsx'
@@ -317,6 +317,8 @@ export default function Operate({ view, route }: { view: ProjectView; route: Rou
     {
       id: 'issues',
       title: 'Issues',
+      heading: open ? `${plural(open, 'finding')} still open` : issues.length ? 'No finding is still open' : undefined,
+      about: issues.length ? 'What reviewers found while it was made. Press one to read what is wrong and where.' : undefined,
       note: open ? `${open} open` : '',
       body:
         issues.length || view.incidents.length ? (
@@ -362,7 +364,12 @@ export default function Operate({ view, route }: { view: ProjectView; route: Rou
         ),
     },
     ...(view.liveUrl ? [{ id: 'logs', title: 'Live logs', body: <Logs view={view} /> }] : []),
-    { id: 'runs', title: 'Work done', body: <Runs view={view} events={events} at={route.run} session={route.session} /> },
+    {
+      id: 'runs',
+      title: 'Work done',
+      about: 'Everything agents did for this product, the newest first. Press one for its steps and what they cost.',
+      body: <Runs view={view} events={events} at={route.run} session={route.session} />,
+    },
     { id: 'settings', apart: true, title: 'Settings', body: <Settings view={view} /> },
   ]
   return <Sections name={`${id}/operate`} sections={sections} to={route.run ? 'runs' : route.at && (MOVED[route.at] ?? route.at)} />

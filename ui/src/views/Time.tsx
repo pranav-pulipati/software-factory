@@ -6,6 +6,7 @@ import { href } from '../router.ts'
 import { money, plural } from '../format.ts'
 import { Loading, Problem, useLoad } from '../ui.tsx'
 import { Top } from '../Top.tsx'
+import { useWide } from '../room.tsx'
 
 const HOUR = 3600e3,
   RANGES: [string, number][] = [
@@ -57,13 +58,19 @@ function scale(t: OverTime, from: number) {
     },
   }
 }
+/** Versions that came out soon after each other stand side by side: the numbers stay readable, and pointing at one says when it was. */
+function apart(all: OverTime['products'][number]['versions'], x: (t: number) => number, gap: number) {
+  let last = -9
+  return all.map((v) => ({ v, left: (last = Math.max(x(v.at), last + gap)) }))
+}
 type Near = { x: number; row: number; title: string; says: string } | null
 
 /** Every product as a lane in time: when it was worked on, what went out, and what did not get through. */
 function Lanes({ t, hours }: { t: OverTime; hours: number }) {
   const from = Math.max(t.from, hours ? t.until - hours * HOUR : 0),
     { stretches, x } = useMemo(() => scale(t, from), [t, from]),
-    [near, setNear] = useState<Near>(null)
+    [near, setNear] = useState<Near>(null),
+    wide = useWide()
   const labels: { q: (typeof stretches)[number]; day: boolean }[] = []
   for (const q of stretches) {
     const day = !labels.length || weekday(labels.at(-1)!.q.from) !== weekday(q.from)
@@ -123,30 +130,32 @@ function Lanes({ t, hours }: { t: OverTime; hours: number }) {
                   }
                 />
               ))}
-            {p.versions
-              .filter((v) => v.at > from)
-              .map((v) => {
-                const about = {
-                  x: x(v.at),
-                  row,
-                  title: v.what ?? 'The first version',
-                  says: `Version ${v.version} with ${plural(v.promises, 'requirement')}, ${weekday(v.at)}, ${clock(v.at)}`,
-                }
-                return (
-                  <a
-                    key={v.version}
-                    className="t-version"
-                    style={{ left: `${x(v.at)}%` }}
-                    href={href(p.id, 'operate')}
-                    aria-label={`${about.title}. ${about.says}`}
-                    onMouseEnter={() => setNear(about)}
-                    onFocus={() => setNear(about)}
-                    onBlur={() => setNear(null)}
-                  >
-                    {v.version}
-                  </a>
-                )
-              })}
+            {apart(
+              p.versions.filter((v) => v.at > from),
+              x,
+              wide ? 4.6 : 9.4,
+            ).map(({ v, left }) => {
+              const about = {
+                x: x(v.at),
+                row,
+                title: v.what ?? 'The first version',
+                says: `Version ${v.version} with ${plural(v.promises, 'requirement')}, ${weekday(v.at)}, ${clock(v.at)}`,
+              }
+              return (
+                <a
+                  key={v.version}
+                  className="t-version"
+                  style={{ left: `${left}%` }}
+                  href={href(p.id, 'operate')}
+                  aria-label={`${about.title}. ${about.says}`}
+                  onMouseEnter={() => setNear(about)}
+                  onFocus={() => setNear(about)}
+                  onBlur={() => setNear(null)}
+                >
+                  {v.version}
+                </a>
+              )
+            })}
             {near?.row === row && (
               <div className="t-near glass" role="status" style={{ '--x': `${Math.min(86, Math.max(14, near.x))}%` } as CSSProperties}>
                 <b>{near.title}</b>
@@ -237,7 +246,7 @@ export function Time({ find, near }: { find: () => void; near: (project: string 
             )}
           </div>
           <Lanes t={data} hours={hours} />
-          <details className="by-day">
+          <details className="by-day" open>
             <summary>Day by day</summary>
             <table>
               <thead>

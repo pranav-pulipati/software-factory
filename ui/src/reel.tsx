@@ -4,6 +4,8 @@ import type { ClaimTrace, Evidence, ReelStep } from '../../src/kernel/types.ts'
 import { Mark, useLoad } from './ui.tsx'
 import { usePictures, useTypeset } from './pictures.tsx'
 import { facts, plainly, stems } from './facts.ts'
+import { cases } from './cases.ts'
+import { CaseList } from './Cases.tsx'
 import { Crowd } from './crowd.tsx'
 import { typographic } from './sentences.ts'
 
@@ -434,7 +436,8 @@ export function Exchange({ reel, plain = false }: { reel: Reel; plain?: boolean 
 /** One question to the product and its answer. */
 export function Said({ step, about = '', plain = false }: { step: ReelStep; about?: string; plain?: boolean }) {
   const answer = useTypeset(tidy(step.output ?? '')),
-    told = useMemo(() => facts(step.output ?? '', about), [step.output, about])
+    told = useMemo(() => facts(step.output ?? '', about), [step.output, about]),
+    tried = useMemo(() => cases(step.output ?? '', about), [step.output, about])
   if (step.crowd) return <Crowd step={step} />
   const given = step.value && step.value.trim() !== '{}' ? veil(step.value) : ''
   return (
@@ -453,7 +456,17 @@ export function Said({ step, about = '', plain = false }: { step: ReelStep; abou
         </p>
       )}
       {given && !(plain && given.split('\n').length > 5) && <pre className="given">{given}</pre>}
-      {told ? (
+      {tried ? (
+        <>
+          <CaseList of={tried} />
+          {!plain && (
+            <details className="exact">
+              <summary>Exactly what it answered</summary>
+              <pre tabIndex={0}>{answer}</pre>
+            </details>
+          )}
+        </>
+      ) : told ? (
         <>
           {told.lead && <p className="fact-lead">{opening(told.lead)}</p>}
           {told.rows.length > 0 && (

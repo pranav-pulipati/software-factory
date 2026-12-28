@@ -82,7 +82,7 @@ ${first}${
 ${rest ? `<h2>${x?.round?.looked ? `${pages.length} of ${x.round.looked} pages differ from before` : 'Before and after'}</h2>${rest}` : ''}
 ${r.decisions.length ? `<h2>Decided along the way</h2><ul>${r.decisions.map((c) => `<li><b>${esc(c.title)}</b><small>${esc(c.choice)} ${esc(c.reason)}</small></li>`).join('')}</ul>` : ''}
 ${r.talk.length ? `<h2>Asked about it</h2><ul>${r.talk.map((t) => `<li><b>${t.by === 'owner' ? 'Question' : 'Reviewer'}</b><small>${esc(t.text)}</small></li>`).join('')}</ul>` : ''}
-<footer>Written by Factory from its record on ${esc(day(Date.now()))}${r.commits[0] ? `, commit ${esc(r.commits[0].slice(0, 10))}` : ''}.</footer></main></body></html>`
+<footer>Written by Ptah from its record on ${esc(day(Date.now()))}${r.commits[0] ? `, commit ${esc(r.commits[0].slice(0, 10))}` : ''}.</footer></main></body></html>`
   return {
     name: `${
       r.title

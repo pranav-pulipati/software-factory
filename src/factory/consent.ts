@@ -8,6 +8,7 @@ export interface Held {
   changes: { id: string; title: string }[]
   areas: RiskArea[]
   sha: string
+  /** Lines of code outside those areas that no test used: they hold nothing up, and are said all the same. */ untried?: number
 }
 
 /**
@@ -71,9 +72,15 @@ export class Consent extends Part {
       touches = (await this.reach.risk(p, commits))?.areas.filter((a) => wary.includes(a.harm)) ?? []
     if (!touches.length) return null
     await this.reach.measure(p, info)
-    const areas = (await this.reach.risk(p, commits))!.areas.filter(
-      (a) => rules[a.harm] === 'ask' || (rules[a.harm] === 'proven' && (a.tried === null || a.tried < a.lines || a.missed > 0)),
-    )
-    return areas.length ? { changes: changes.map((c) => ({ id: c.id, title: c.title })), areas, sha: await this.repo(p).head() } : null
+    const all = (await this.reach.risk(p, commits))!.areas,
+      areas = all.filter(
+        (a) => rules[a.harm] === 'ask' || (rules[a.harm] === 'proven' && (a.tried === null || a.tried < a.lines || a.missed > 0)),
+      )
+    const untried = all
+      .filter((a) => !areas.includes(a) && a.harm !== 'words' && a.harm !== 'looks' && a.tried !== null)
+      .reduce((n, a) => n + a.lines - a.tried!, 0)
+    return areas.length
+      ? { changes: changes.map((c) => ({ id: c.id, title: c.title })), areas, sha: await this.repo(p).head(), untried }
+      : null
   }
 }

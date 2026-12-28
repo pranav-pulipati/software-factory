@@ -24,7 +24,8 @@ An independent review on 2026-12-24 escaped the first version of this design in 
 
 ## What the owner can open
 - **Hosts.** A released product has no network. The owner can allow named hosts, reached over HTTPS through the same kind of proxy; addresses on this machine or the local network are refused, and refusals are recorded. Builds, tests and checks never get them.
-- **Secrets.** Values are written once, stored in a file only the owner can read, mounted into the running release and never shown again by the interface, the API or the log. Agents see names only. They are not encrypted at rest: anything running as the owner can read them.
+- **Secrets.** Values are written once and never shown again by the interface, the API or the log. Agents see names only. They lie encrypted with `systemd-creds`, bound to this computer and account, so a copied disk or backup gives nothing away; a new computer or a reinstalled system needs them entered again. While a release runs, its values are in a file in memory (`$XDG_RUNTIME_DIR`), readable by the owner alone and mounted into its sandbox. Anything running as the owner can still have them opened. Where `systemd-creds` is missing they stay in a file only the owner can read, and the Account page says so.
+- **The key for the models** (Account) is tried with Anthropic, kept the same way in `keys.json.sealed`, and handed to Claude Code in its environment only. Tested in `test/account.test.ts`.
 - **Extensions.** An MCP `command` runs on the host as the owner, with only the variables named for it. Its results are untrusted text. Judging roles get a server only when named.
 - **The terminal** runs in the sandbox. It reaches package registries, and a server on `$PORT` answers on a loopback port. The sockets behind that are hidden from the shell.
 - **Undo** builds its patch from history, never from the request, and applies all of it or nothing.
@@ -48,7 +49,7 @@ An independent review on 2026-12-24 escaped the first version of this design in 
 | ASI09 misplaced trust | the interface shows executed evidence, not agent statements | |
 
 ## Local API
-Loopback only, with `Host` and `Origin` checks. The token travels in a header, never a cookie: cookies ignore ports, so a deployed product on another local port would otherwise receive it. Prototypes render in an opaque-origin iframe.
+Loopback only, with `Host` and `Origin` checks. People besides the owner have a key each, of which only a hash is kept, and one of three rights; a route that no right names is the owner's, new ones included (`src/server/people.ts`). Somebody who may ask for work can have code run in the sandbox and spend the owner's allowance, and what is safe is released without another word if the owner's process says so. The token travels in a header, never a cookie: cookies ignore ports, so a deployed product on another local port would otherwise receive it. Prototypes render in an opaque-origin iframe.
 
 Recordings of checks are written inside the sandbox by code that has met the product. They are taken apart on the host and put together again: known kinds of step, short texts, and pictures only if they are real JPEG files of limited size, read without following links.
 

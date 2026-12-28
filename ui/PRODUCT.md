@@ -1,4 +1,4 @@
-# Factory
+# Ptah
 
 <!-- Written from docs/CHARTER.md and the owner's own messages of 23 and 24 December 2026. The owner was asleep and had asked for decisions to be made; nothing here was confirmed in an interview. -->
 
@@ -9,7 +9,7 @@ web
 One person who wants software made: an owner or engineer on a laptop, often late, with several products on the go. They come from editors and agent windows. They look in to see what became of their idea, decide something, point at what is wrong, and leave again.
 
 ## Product Purpose
-Factory takes an idea to a running product and keeps it running. It works out what to build, designs it, builds it with several agents, tries every promise the product makes, releases it, and carries out changes the owner asks for in their own words. Success is that the owner trusts the result without reading the code, and would not go back to the tools they used before.
+Ptah takes an idea to a running product and keeps it running. It works out what to build, designs it, builds it with several agents, tries every promise the product makes, releases it, and carries out changes the owner asks for in their own words. Success is that the owner trusts the result without reading the code, and would not go back to the tools they used before.
 
 ## What only it can show
 - The product itself, running, and one can point at any part of it and say what should be different.
@@ -19,10 +19,10 @@ Factory takes an idea to a running product and keeps it running. It works out wh
 - Every version it has been, and the way back.
 
 ## Positioning
-Editors show code and agent windows show conversation. Factory shows the product and whether it keeps its word.
+Editors show code and agent windows show conversation. Ptah shows the product and whether it keeps its word.
 
 ## Brand Commitments
-- The name is Factory. No logo, colour, typeface or look is binding.
+- The name is Ptah. No logo, colour, typeface or look is binding.
 - The owner's bar: as if Apple's product design teams had worked on it together for ten years, with Linear's product craft, Stripe's way of managing complexity and Vercel's visual language as references for craft.
 - The owner rejected a quiet grey and white interface with a sidebar, tabs and claim lists as low grade, and asked for something entirely opposite.
 - No emoji. Zero tolerance for generic, machine-made looking design.

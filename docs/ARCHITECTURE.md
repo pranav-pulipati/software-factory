@@ -40,10 +40,10 @@ Any change to behaviour expires every proof, because no static rule can say whic
 **Strength.** After a delivery the factory plants up to 16 faults, one at a time, in copies of the verified build and counts how many the checks notice. A fault that slips through marks a weak check or behaviour that no claim covers. The number is advisory and never holds a release.
 
 ## Existing repositories
-`factory add` clones the owner's branch, has an architect describe what the code does today, writes checks for that, and records what holds. A claim that fails at import is shown as refuted: it is an old fault, not a regression. From then on:
-- Each finished change arrives in the owner's repository as a branch, `factory/<name>`. The checkout, the index and existing branches are never touched.
+`ptah add` clones the owner's branch, has an architect describe what the code does today, writes checks for that, and records what holds. A claim that fails at import is shown as refuted: it is an old fault, not a regression. From then on:
+- Each finished change arrives in the owner's repository as a branch, `ptah/<name>`. The checkout, the index and existing branches are never touched.
 - New commits on the owner's branch are taken in and checked. If both sides changed the same lines, the owner is told which files.
-- A pull request is pushed and opened only when the owner presses the button, with the owner's own `git` and `gh`. Its checks and review state are read back.
+- A pull request is pushed and opened only when the owner presses the button, with the owner's own `git` and `gh`. Its checks and review state are read back. A branch holds its own change alone, built and tried as it is there, even when other work is not merged yet (ADR-0036).
 - Security review looks at what changed since the last review that passed.
 
 ## First versions
@@ -68,7 +68,7 @@ A change to a product that exists has one path, whatever its size.
 
 Several changes run at once. Each lands only when it was verified on top of everything that landed before it, and releases go one after another. Promises of a change that has not landed are not expected of `main`.
 
-**The reader** (`factory/senior.ts`) starts when the engineer's own tests first pass (`factory/rehearsal.ts`) and reads at the hand-in what changed since. It reads every change the way an experienced engineer would: whole functions around what changed, what was asked and what is promised. It looks for what no check thought of: work that grows with old data, races, upgrades from the version in use, security, code that makes the next change harder. Critical and high findings stop the change; medium ones go back once. After a fix it reads only what is new and answers for its earlier findings. It is told what the builder is told: the same standard is in the builder's instructions, because a fault that is never written costs nothing to find.
+**The reader** (`factory/senior.ts`) starts when the engineer's own tests first pass (`factory/rehearsal.ts`) and reads at the hand-in what changed since. It reads every change the way an experienced engineer would: whole functions around what changed, what was asked and what is promised. It looks for what no check thought of: work that grows with old data, races, upgrades from the version in use, security, code that makes the next change harder. Critical and high findings stop the change. A medium one goes back once, and up to three times when the reader ran the case and saw it go wrong (`seen`) or it worked before (`broke`); a small thing that used to work goes back once. What was seen to go wrong and is let through is on record and told to the owner with the release. What the early look finds only after the hand-in goes back at once instead of being looked at a second time, and the hand-in after that is read in full. After a fix it reads only what is new and answers for its earlier findings. It is told what the builder is told: the same standard is in the builder's instructions, because a fault that is never written costs nothing to find.
 
 It is also told what a referee has already decided in this run, so that two judges who disagree cannot send the work back and forth until it is given up.
 
@@ -81,7 +81,7 @@ It is also told what a referee has already decided in this run, so that two judg
 **What its author does not say.** `GET /api/projects/:id/changes/:change` answers with one page to stand behind (`server/report.ts`): before and after, risk by kind of harm, what to read first, what was decided and what was caught. Risk is counted (`factory/risk.ts`): each promise is tried once more with coverage on (`factory/reach.ts`), and the lines of the change that nothing ran weigh as much as what they could harm.
 
 ## Where the owner decides
-`consent.ts` holds a release when the owner asked for that: `always`, only when it is not fully `proven`, or `ask`, for each kind of harm. `server/inbox.ts` collects every open decision of every product: questions, plans, designs, held releases, failed work, incidents, and rules that Factory proposes from what its reviewers keep finding, at most three a day. Rules the owner accepts are given to the reader, who names the rule a finding breaks, so that `server/practice.ts` can say how often each one caught something.
+`consent.ts` holds a release when the owner asked for that: `always`, only when it is not fully `proven`, or `ask`, for each kind of harm. `server/inbox.ts` collects every open decision of every product: questions, plans, designs, held releases, failed work, incidents, and rules that Ptah proposes from what its reviewers keep finding, at most three a day. Rules the owner accepts are given to the reader, who names the rule a finding breaks, so that `server/practice.ts` can say how often each one caught something.
 
 ## Steps of the owner
 `own.ts` lets the owner put up to six steps of their own into the way: on the plan before anything is built, beside the readers of a change, or as the last look before a release. Each says in plain words what to look for, which kinds of harm and which size of change it is for, and whether what it finds sends the work back or is only noted. A step that did not look can neither find nor close anything. The fixed steps cannot be taken out. Every change makes a new version, and an earlier one can be put back. A wish in the owner's words is turned into a draft by an agent that can change nothing itself.
@@ -104,7 +104,7 @@ A product listens on a private socket. The factory's front door gives it one loo
 MCP servers and guides, see [EXTENDING.md](EXTENDING.md). The factory is the client and lends the tools through its own broker, so every provider can use them and every call is in the session log.
 
 ## Durable engine
-Workflows are ordinary async functions. `ctx.step(key, fn)` stores its result in SQLite; after a crash the function runs again and finished steps return the stored result. `ctx.wait(name)` parks a run until an owner signal arrives, for seconds or weeks. Provider limits park a run until the reset time. What a cut-off agent had used is still counted. Steps interrupted mid-flight run again, so each one starts by resetting its own workspace.
+Workflows are ordinary async functions. `ctx.step(key, fn)` stores its result in SQLite; after a crash the function runs again and finished steps return the stored result. `ctx.wait(name)` parks a run until an owner signal arrives, for seconds or weeks. Provider limits park a run until the reset time, and so does a lost connection, which is tried again every 15 seconds; the same conversation goes on. What a cut-off agent had used is still counted. Steps interrupted mid-flight run again, so each one starts by resetting its own workspace.
 
 ## Which model, and how hard it thinks
 `fitting.ts` weighs every task by facts known beforehand, such as how many files and promises it touches, and starts each role on the step of its ladder that fits. Whoever decides, builds or judges is Opus on every step; only the effort changes. Work that somebody independent sends back goes up a step while it is still running. What was right the first time is counted, per role and weight, and moves the next start. Every session records why it got what it got.
@@ -116,10 +116,10 @@ Workflows are ordinary async functions. `ctx.step(key, fn)` stores its result in
 What the owner says once and somebody looks after from then on (`orders.ts`): every so often, or after each release. Whoever looks works in a copy and brings back proposals with what they saw; nothing is a good result. A proposal waits in the inbox unless the owner allowed it to begin, and every check and release rule holds even then.
 
 ## From a terminal, and from other agents
-`follow.ts` reads the same event stream as the interface: `factory do` prints it and sends what is typed to the engineer who owns the work. `mcp.ts` offers the same to any agent that speaks MCP, as four tools: `start`, `wait`, `tell` and `status`. None of them approves, merges or releases, and none takes a new repository in, because that costs the owner money.
+`follow.ts` reads the same event stream as the interface: `ptah do` prints it and sends what is typed to the engineer who owns the work. `mcp.ts` offers the same to any agent that speaks MCP, as four tools: `start`, `wait`, `tell` and `status`. None of them approves, merges or releases, and none takes a new repository in, because that costs the owner money.
 
 ## Taking a repository in
-The architect that reads it has `clean_build`: its commands are tried by the build that Factory itself uses from then on, whose result is kept, so nothing is built a second time to check the answer. Known weaknesses of packages that were there before are one finding, not one for each.
+The architect that reads it has `clean_build`: its commands are tried by the build that Ptah itself uses from then on, whose result is kept, so nothing is built a second time to check the answer. Known weaknesses of packages that were there before are one finding, not one for each.
 
 ## Merge discipline
 `main` is always verified. A task works in its own git worktree, merges `main` into itself, passes build, tests and claims *there*, is squashed to one commit, and only then fast-forwards `main`.

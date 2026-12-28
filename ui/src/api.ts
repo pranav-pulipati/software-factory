@@ -35,7 +35,7 @@ export async function request(method: string, path: string, body?: unknown, sign
     })
   } catch (e) {
     if (signal?.aborted) throw e
-    throw new ApiError('The Factory server is not reachable.', OFFLINE)
+    throw new ApiError('The Ptah server is not reachable.', OFFLINE)
   }
   if (res.ok) return res
   const text = await res.text()
@@ -46,8 +46,8 @@ export async function request(method: string, path: string, body?: unknown, sign
     /* not from the server */
   }
   // A proxy in front of a stopped server answers 5xx without the server's error shape.
-  if (!message && res.status >= 500) throw new ApiError('The Factory server is not reachable.', OFFLINE)
-  if (res.status === 401) message = 'This page has no valid access token. Open Factory from the link the server prints.'
+  if (!message && res.status >= 500) throw new ApiError('The Ptah server is not reachable.', OFFLINE)
+  if (res.status === 401) message = 'This page has no valid access token. Open Ptah from the link the server prints.'
   throw new ApiError(message || `The request failed with status ${res.status}.`, res.status)
 }
 

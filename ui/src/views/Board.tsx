@@ -1,8 +1,10 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Harm, OwnStep, Policy, Practice, Role, Station } from '../../../src/kernel/types.ts'
 import { Icon } from '../ui.tsx'
-import { Sign, WORK } from '../marks.tsx'
+import { modelName } from '../format.ts'
+import { Sign } from '../marks.tsx'
+import { WORK } from '../trades.ts'
 import { TOUCH, listed, onlyFor } from './Line.tsx'
 
 const HUES = ['plan', 'shape', 'make', 'check', 'you', 'none']
@@ -110,6 +112,55 @@ interface Props {
   busy: boolean
 }
 /** The way everything goes, as it really runs: what happens side by side, what only some changes need, what goes back, and where it waits for the owner. */
+/** One piece of work on its way: along every line in turn, sent back once, and out. */
+async function walk(el: HTMLElement, ties: Tie[], stopped: AbortSignal) {
+  const light = (id: string, ms: number) =>
+      el
+        .querySelector(`[data-stop="${id}"]`)
+        ?.animate(
+          [{ boxShadow: '0 0 0 1.5px rgb(255 255 255 / 0)' }, { boxShadow: '0 0 0 1.5px rgb(255 255 255 / .8)', offset: 0.2 }, {}],
+          {
+            duration: ms,
+            easing: 'ease-out',
+          },
+        ),
+    ways = [...el.querySelectorAll<SVGPathElement>('path.passing')],
+    go = async (t: Tie) => {
+      const w = ways.find((x) => x.dataset['way'] === `${t.from} ${t.to}`)
+      if (!w) return
+      const long = w.getTotalLength(),
+        tail = Math.min(90, long * 0.7)
+      w.style.strokeDasharray = `${tail} ${long + tail}`
+      const run = w.animate(
+        [
+          { strokeDashoffset: tail, opacity: 1 },
+          { opacity: 1, offset: 0.99 },
+          { strokeDashoffset: -long, opacity: 0 },
+        ],
+        {
+          duration: 260 + Math.min(1100, long * 0.85),
+          easing: 'cubic-bezier(.5, .1, .4, 1)',
+        },
+      )
+      stopped.addEventListener('abort', () => run.cancel(), { once: true })
+      await run.finished.catch(() => {})
+    }
+  let here = ['understand'],
+    back = false
+  light('understand', 900)
+  for (let i = 0; i < 24 && !stopped.aborted; i++) {
+    const again: boolean = !back && here.includes('holds'),
+      next: Tie[] = ties.filter((t) => here.includes(t.from) && (again ? t.kind === 'back' : t.kind !== 'back'))
+    if (!next.length) return
+    back ||= again
+    await Promise.all(next.map(go))
+    if (stopped.aborted) return
+    here = [...new Set(next.map((t) => t.to))]
+    for (const id of here) light(id, 1100)
+    await new Promise((ok) => setTimeout(ok, 160))
+  }
+}
+
 export function Board({ p, steps, names, gates, at, open, mark, add, set, busy }: Props) {
   const of = (x: OwnStep['at']) => steps.filter((s) => s.at === x),
     plan = of('plan'),
@@ -136,6 +187,21 @@ export function Board({ p, steps, names, gates, at, open, mark, add, set, busy }
     t.kind === 'plain' && (limited.has(t.from) || limited.has(t.to)) ? { ...t, kind: 'sometimes' as const } : t,
   )
   const { box, paths } = useTies(ties, JSON.stringify([ties, steps]))
+  const [walking, setWalking] = useState(false),
+    drawn = paths.length > 0
+  useEffect(() => {
+    if (drawn && !matchMedia('(prefers-reduced-motion: reduce)').matches) setWalking(true)
+  }, [drawn])
+  useEffect(() => {
+    if (!walking) return
+    const end = new AbortController()
+    void walk(box.current!, ties, end.signal).then(() => !end.signal.aborted && setWalking(false))
+    return () => end.abort()
+  }, [walking])
+  // Whoever looks into a step is not shown another one lit.
+  useEffect(() => {
+    if (at) setWalking(false)
+  }, [at])
   // A line carries the colour of the work it leaves into the colour of the work it reaches.
   const hue = (id: string) => {
     const by = names[id as Station['id']]?.by
@@ -159,6 +225,11 @@ export function Board({ p, steps, names, gates, at, open, mark, add, set, busy }
             </span>
             {s.own && <span className="lit">With your words</span>}
           </span>
+          {s.models[0] && (
+            <b className="whose" title={`${modelName(s.models[0])} does this`}>
+              {modelName(s.models[0]).split(' ')[0]}
+            </b>
+          )}
         </button>
         {g && (
           <label className="toggle you">
@@ -174,7 +245,7 @@ export function Board({ p, steps, names, gates, at, open, mark, add, set, busy }
     return (
       <div key={s.id} className={`node mine${at === s.id ? ' at' : ''}${m ? ' drafted' : ''}`} data-stop={s.id}>
         <button className="node-key" {...press(s.id)}>
-          <Sign of="you" />
+          <Sign of="added" />
           <span className="node-words">
             <strong>{s.name || 'New step'}</strong>
             {s.text && <span className="looks-for">{s.text}</span>}
@@ -199,6 +270,10 @@ export function Board({ p, steps, names, gates, at, open, mark, add, set, busy }
     )
   return (
     <div className="board">
+      <button className="follow" onClick={() => setWalking(!walking)}>
+        <Icon name={walking ? 'pause' : 'play'} />
+        {walking ? 'Stop' : 'Follow one piece of work'}
+      </button>
       <div className="sheet-of" ref={box}>
         <svg aria-hidden="true">
           <defs>
@@ -240,6 +315,9 @@ export function Board({ p, steps, names, gates, at, open, mark, add, set, busy }
               markerEnd={`url(#tip-${hue(t.to)})`}
             />
           ))}
+          {paths.map((t) => (
+            <path key={`${t.from} ${t.to} light`} className="passing" data-way={`${t.from} ${t.to}`} d={t.d} />
+          ))}
         </svg>
         <div className="lane" role="group" aria-label="Decide">
           <div className="col">{stop('understand')}</div>
@@ -263,8 +341,8 @@ export function Board({ p, steps, names, gates, at, open, mark, add, set, busy }
               <div className="node-key">
                 <Sign of="hold" />
                 <span className="node-words">
-                  <strong>Does all of it hold?</strong>
-                  <span>Every look side by side</span>
+                  <strong>All passed?</strong>
+                  <span>Every result has to be good</span>
                 </span>
               </div>
             </div>
@@ -281,7 +359,7 @@ export function Board({ p, steps, names, gates, at, open, mark, add, set, busy }
               <button className="node-key" {...press('touches')}>
                 <Sign of="touch" />
                 <span className="node-words">
-                  <strong>What does it touch?</strong>
+                  <strong>What it touches</strong>
                   <span>Read from the code</span>
                 </span>
               </button>

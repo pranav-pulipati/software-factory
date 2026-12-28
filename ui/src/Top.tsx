@@ -7,16 +7,25 @@ import { Tray } from './Tray.tsx'
 import { Capacity } from './standing.tsx'
 import { hold } from './Side.tsx'
 import { useWide } from './room.tsx'
+import { Where } from './Bar.tsx'
+import { Here } from './people.tsx'
 
-export const HALL: Record<Hall, string> = { home: 'Products', inbox: 'Inbox', agents: 'Agents', time: 'Over time', how: 'How we work' }
+export const HALL: Record<Hall, string> = {
+  home: 'Products',
+  inbox: 'Inbox',
+  agents: 'Agents',
+  time: 'Timeline',
+  how: 'Process',
+  account: 'Account',
+}
 /** On a phone all five have to fit. */
-const SHORT: Partial<Record<Hall, string>> = { time: 'Time', how: 'How' }
-const KEY: Record<Hall, string> = { home: 'p', inbox: 'i', agents: 'a', time: 't', how: 'h' }
+const SHORT: Partial<Record<Hall, string>> = { time: 'Time' }
+const KEY: Record<Hall, string> = { home: 'p', inbox: 'i', agents: 'a', time: 't', how: 'h', account: '' }
 export const hallHref = (h: Hall) => (h === 'home' ? '#/' : `#/${h}`)
 
 /** The same places from everywhere. The number at the inbox is the only count of what waits; the tray is who is at work. */
 export function Top({ at, find, children }: { at: Hall | null; find: () => void; children?: ReactNode }) {
-  const { state } = useStore(),
+  const { state, projectId } = useStore(),
     wide = useWide(),
     asks = state?.asks ?? 0,
     working = state?.working ?? 0
@@ -38,17 +47,18 @@ export function Top({ at, find, children }: { at: Hall | null; find: () => void;
   if (wide)
     return (
       <header className="toolbar" {...hold}>
+        <Where>{at && <p className="at-hall">{HALL[at]}</p>}</Where>
         {children}
+        <Here project={at ? null : projectId} />
         {working > 0 && at !== 'agents' && <Tray working={working} />}
       </header>
     )
   return (
     <header className="home-top">
       <a className="brand" href="#/">
-        <i className="pad pad-proven" />
-        <strong>Factory</strong>
+        <strong>Ptah</strong>
       </a>
-      <nav aria-label="Factory" className="halls">
+      <nav aria-label="Ptah" className="halls">
         {HALLS.map((h) => (
           <a key={h} href={hallHref(h)} aria-current={h === at ? 'page' : undefined} title={`${HALL[h]} (${KEY[h].toUpperCase()})`}>
             {SHORT[h] ? (

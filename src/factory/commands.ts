@@ -55,7 +55,7 @@ export class Commands extends Part {
     const cleanBuild: Tool = {
       name: 'clean_build',
       description:
-        'Runs these commands from a clean checkout, the way Factory will: install, build, and the tests, with those that fail at times set aside. Says what failed, or that they hold; after that the run tool works in a built copy. Takes as long as they take.',
+        'Runs these commands from a clean checkout, the way Ptah will: install, build, and the tests, with those that fail at times set aside. Says what failed, or that they hold; after that the run tool works in a built copy. Takes as long as they take.',
       input: obj({ install: str(), build: str(), test: str() }),
       run: async (a) => {
         const b = await this.#checks.buildAt(

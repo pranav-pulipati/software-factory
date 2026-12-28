@@ -42,6 +42,7 @@ import { ALL, Owner } from './owner.ts'
 import { Reach } from './reach.ts'
 import { Consent } from './consent.ts'
 import { GitHub, type Abroad } from './github.ts'
+import { Linear } from './linear.ts'
 import { Faults } from './faults.ts'
 import { Prototype } from './prototype.ts'
 import { Showing } from './shown.ts'
@@ -93,6 +94,7 @@ export class Factory extends Part {
     showing: Showing
     consent: Consent
     github: GitHub
+    linear: Linear
     faults: Faults
     prototype: Prototype
     planning: Planning
@@ -131,9 +133,22 @@ export class Factory extends Part {
       faults: new Faults(place, checks, gates, reach),
       prototype: new Prototype(place, tools),
       github: null as unknown as GitHub,
+      linear: new Linear(place),
+    }
+    origin.tryAt = async (p, sha, info) => {
+      const build = await checks.buildAt(p, sha, this.blueprint(p)!.runtime, info),
+        coming = gates.coming(p),
+        ids = this.store
+          .nodes(p, 'claim')
+          .filter((x) => x.status === 'active' && !coming.has(x.id))
+          .map((x) => x.id)
+      if (!build.ok) return null
+      const { failed } = await checks.runClaims(p, info, sha, build.dir, ids, 'attempt', false)
+      return { failed, passed: ids.filter((id) => !failed.includes(id)) }
     }
     this.#parts.github = new GitHub(place, origin, this.#parts.consent)
     this.#parts.github.begin = (p, request, about) => this.requestChange(p, request, 'github', undefined, about)
+    this.#parts.linear.begin = (p, request, about) => this.requestChange(p, request, 'linear', undefined, about)
     this.engine.define('create', (c) => this.#create(c), { serial: true })
     this.engine.define('change', (c, i) => this.#change(c, i.request, i.change), { serial: 'shared' }) // each has its own work tree, and lands only when verified on top of the others
     this.engine.define('import', (c) => this.#import(c), { serial: true })
@@ -180,6 +195,11 @@ export class Factory extends Part {
     this.engine.define('names', (c) => c.step('names', (i) => this.#parts.learning.names(c.run.project, i), { attempts: 1 }), {
       serial: false,
     })
+    this.engine.define(
+      'refresh',
+      (c, i) => c.step('refresh', (s) => this.#parts.origin.refresh(c.run.project, String(i.branchOf), s), { attempts: 1 }),
+      { serial: false },
+    )
     this.engine.define('design-try', (c) => this.#tryOut(c))
     this.engine.define('design', (c, i) => c.step('design', (s) => this.#parts.prototype.draw(c.run.project, s, i.request, i.fid)))
   }
@@ -1015,7 +1035,7 @@ export class Factory extends Part {
     if (source && v.failed.every((x) => known.has(x))) v.failures = []
     if (v.failures.length)
       throw new Fatal(
-        `Full verification of the release found ${many(v.failures.length, 'broken promise')}:\n${v.failures.join('\n\n').slice(0, 3000)}`,
+        `Full verification of the release found ${many(v.failures.length, 'requirement')} not met:\n${v.failures.join('\n\n').slice(0, 3000)}`,
       )
     const open = this.#parts.gates.gates(p).filter((g) => g.mandatory && g.state !== 'pass' && !(source && g.id === 'correctness'))
     if (open.length) throw new Fatal(`The release is blocked by: ${open.map((g) => `${g.id} (${g.detail})`).join('; ')}`)
@@ -1025,7 +1045,7 @@ export class Factory extends Part {
         ? this.store.node<TaskData>(p, `${change}.work`)?.data.commit
         : undefined
     if (source) {
-      await this.#parts.origin.deliverBranch(p, own ?? sha, change, info.run)
+      await this.#parts.origin.deliverBranch(p, own ?? sha, change, info)
       await writeHandover(this.store, p, repo, this.dir(p), sha, this.#parts.gates.gates(p))
       return { released: true }
     }
@@ -1353,8 +1373,14 @@ export class Factory extends Part {
     return this.#parts.origin.openEditor(p)
   }
   /** Work that comes from GitHub and goes back there. */
+  get origin() {
+    return this.#parts.origin
+  }
   get github() {
     return this.#parts.github
+  }
+  get linear() {
+    return this.#parts.linear
   }
   openPullRequest(p: string, change: string) {
     return this.#parts.origin.openPullRequest(p, change)

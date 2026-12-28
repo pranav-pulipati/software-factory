@@ -16,6 +16,10 @@ import { anatomy } from './anatomy.ts'
 import { inbox, settle } from './inbox.ts'
 import { history } from './history.ts'
 import { expected, fitness } from './ready.ts'
+import { connect, connections } from './connections.ts'
+import { allowed, OWNER, People, refusal, type Me } from './people.ts'
+import { asking } from '../kernel/asker.ts'
+import { account, modelKey, setKey, setLimits } from './account.ts'
 import { overTime } from './time.ts'
 import { readSteps } from '../factory/own.ts'
 import { practice, reword, station, readPolicy } from './practice.ts'
@@ -56,6 +60,7 @@ export function createServer(d: Deps & { workforce: Workforce; home: string }, t
   const { store, engine, factory, ops } = d,
     terminals = new Terminals(),
     trials = new Trials(d.home),
+    people = new People(store),
     want = Buffer.from(token)
   const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`])
 
@@ -103,12 +108,12 @@ export function createServer(d: Deps & { workforce: Workforce; home: string }, t
     return v
   }
 
-  type Handler = (x: { p: string; a: string[]; q: IncomingMessage; s: ServerResponse; url: URL; b: any }) => unknown
+  type Handler = (x: { me: Me; p: string; a: string[]; q: IncomingMessage; s: ServerResponse; url: URL; b: any }) => unknown
   const routes: [string, RegExp, Handler][] = []
   const on = (method: string, path: string, h: Handler) =>
     routes.push([method, new RegExp(`^/api${path.replace(/:project/, '(?<project>[^/]+)').replace(/:\w+/g, '([^/]+)')}$`), h])
 
-  on('GET', '/state', () => {
+  on('GET', '/state', ({ me }) => {
     const asks = inbox(d)
     return {
       projects: store
@@ -118,21 +123,42 @@ export function createServer(d: Deps & { workforce: Workforce; home: string }, t
       asks: asks.length,
       capacity: d.workforce.capacity(),
       models: d.workforce.models,
-      owner: { home: d.home },
+      owner: { home: me.may === 'own' ? d.home : '' },
+      me,
+      people: people.list(),
+      here: people.others(me),
     }
   })
   on('GET', '/work', () => workView(d))
   on('GET', '/time', () => overTime(d))
-  on('GET', '/ready', () => fitness(d.home))
+  on('GET', '/ready', () => fitness(d.home, !!modelKey(ops.vault, d.home)))
+  on('GET', '/account', () => account(d, ops.vault))
+  on('GET', '/connections', () => connections(d, ops.vault))
+  on('PUT', '/connections', ({ b }) => connect(d, ops.vault, b))
+  on('PUT', '/account/awake', ({ b }) => {
+    store.setSetting('awake', b.on === true)
+    return account(d, ops.vault)
+  })
+  on('PUT', '/account/limits', ({ b }) => setLimits(d, ops.vault, b))
+  on('PUT', '/account/key', ({ b }) => setKey(d, ops.vault, typeof b.key === 'string' ? b.key.trim() : ''))
   on('GET', '/expected', () => expected(d))
-  on('GET', '/inbox', () => inbox(d))
+  on('GET', '/inbox', () => people.given(inbox(d)))
+  on('PUT', '/projects/:project/assign', ({ p, b }) => {
+    people.assign(inbox(d), p, need(b.id, 'What is to be decided'), typeof b.to === 'string' ? b.to : null)
+    return { ok: true }
+  })
+  on('GET', '/people', () => people.list())
+  on('POST', '/people', ({ b }) => people.invite(b.name, b.may))
+  on('PUT', '/people/:id', ({ a, b }) => people.change(a[0]!, b.may))
+  on('DELETE', '/people/:id', ({ a }) => people.remove(a[0]!))
   on('GET', '/projects/:project/trial', ({ p }) => ({ trial: trials.of(p), able: answers(factory.blueprint(p)?.runtime.surface ?? 'cli') }))
   on('POST', '/projects/:project/trial', async ({ p }) => ({ trial: await trials.start(p, await factory.candidate(p)) }))
   on('DELETE', '/projects/:project/trial', async ({ p }) => {
     await trials.stop(p)
     return { trial: null }
   })
-  on('POST', '/projects/:project/settle', async ({ p, b }) => {
+  on('POST', '/projects/:project/settle', async ({ p, b, me }) => {
+    const what = me.name && inbox(d).find((x) => x.project === p && x.id === b.id)
     if (trials.of(p)) await trials.stop(p)
     await settle(
       d,
@@ -141,6 +167,7 @@ export function createServer(d: Deps & { workforce: Workforce; home: string }, t
       typeof b.choice === 'string' ? b.choice : null,
       typeof b.text === 'string' ? b.text.slice(0, 8000) : '',
     )
+    if (what) store.emit(p, 'ask.settled', { title: what.title }, 'owner')
     return { left: inbox(d).length }
   })
   on('GET', '/practice', () => practice(d))
@@ -226,7 +253,7 @@ export function createServer(d: Deps & { workforce: Workforce; home: string }, t
     run: factory.requestChange(p, need(b.request, 'A description of the change'), 'owner', b.at),
   }))
   on('GET', '/projects/:project/history', ({ p }) => history(d, p))
-  on('GET', '/projects/:project/flow', ({ p }) => flow(d, p))
+  on('GET', '/projects/:project/flow', ({ p, me }) => flow(d, p, me))
   on('GET', '/projects/:project/anatomy', async ({ p }) => (await anatomy(d, p)) ?? missing('code'))
   on('GET', '/projects/:project/changes/:node', async ({ p, a }) => (await changeReport(d, p, a[0]!)) ?? missing('change'))
   on('POST', '/projects/:project/trace', ({ p }) => {
@@ -260,6 +287,8 @@ export function createServer(d: Deps & { workforce: Workforce; home: string }, t
   on('PUT', '/projects/:project/orders', ({ p, b }) => factory.orders.set(p, b))
   on('POST', '/projects/:project/orders/:id/look', ({ p, a }) => ({ run: factory.orders.start(p, a[0]!) }))
   on('DELETE', '/projects/:project/orders/:id', ({ p, a }) => factory.orders.drop(p, a[0]!))
+  on('GET', '/projects/:project/linear', ({ p }) => factory.linear.state(p))
+  on('PUT', '/projects/:project/linear', ({ p, b }) => factory.linear.connect(p, b.off === true ? null : b))
   on('GET', '/projects/:project/github', ({ p }) => factory.github.state(p))
   on('PUT', '/projects/:project/github', ({ p, b }) => factory.github.connect(p, b.off === true ? null : b))
   on('POST', '/projects/:project/changes/:node/talk', ({ p, a, b }) => ({ run: factory.talk.ask(p, a[0]!, need(b.text, 'The question')) }))
@@ -418,20 +447,31 @@ export function createServer(d: Deps & { workforce: Workforce; home: string }, t
     terminals.close(a[0]!)
     return { ok: true }
   })
-  on('GET', '/stream', ({ s, url }) => {
+  on('GET', '/stream', ({ s, url, me }) => {
     const only = url.searchParams.get('project'),
       after = Number(url.searchParams.get('after'))
     s.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store', 'x-accel-buffering': 'no' })
     s.flushHeaders()
+    // It may have been ended from here, when somebody's key was taken away.
+    const say = (line: string) => {
+      if (!s.writableEnded) s.write(line)
+    }
     const send = (e: FactoryEvent) => {
-      if (!only || e.project === only) s.write(JSON.stringify(e) + '\n')
+      if (!only || e.project === only) say(JSON.stringify(e) + '\n')
     }
     if (only && after) store.events(only, after, 1000).forEach(send)
     const off = store.subscribe(send),
-      ping = setInterval(() => s.write('{"type":"ping"}\n'), 15000)
-    s.write('{"type":"ping"}\n')
+      gone = people.arrive(
+        me,
+        only,
+        () => s.end(),
+        () => say('{"type":"here"}\n'),
+      ),
+      ping = setInterval(() => say('{"type":"ping"}\n'), 15000)
+    say('{"type":"ping"}\n')
     s.on('close', () => {
       off()
+      gone()
       clearInterval(ping)
     })
   })
@@ -449,9 +489,11 @@ export function createServer(d: Deps & { workforce: Workforce; home: string }, t
       const url = new URL(q.url ?? '/', `http://127.0.0.1:${port}`)
       if (url.pathname.startsWith('/prototype/')) return prototype(url.pathname, s)
       if (!url.pathname.startsWith('/api/')) return page(url.pathname, q, s)
-      const given = Buffer.from((q.headers.authorization ?? '').replace(/^Bearer /, ''))
-      if (given.length !== want.length || !timingSafeEqual(given, want))
-        throw new HttpError(401, 'Open Factory with "factory open" to sign in')
+      const key = (q.headers.authorization ?? '').replace(/^Bearer /, ''),
+        given = Buffer.from(key),
+        me = given.length === want.length && timingSafeEqual(given, want) ? OWNER : people.whose(key)
+      if (!me) throw new HttpError(401, 'Open Ptah with "ptah open" to sign in')
+      if (!allowed(me.may, q.method ?? '', url.pathname)) throw new HttpError(403, refusal(me.may))
       for (const [method, path, h] of routes) {
         if (method !== q.method) continue
         const m = path.exec(url.pathname)
@@ -459,7 +501,13 @@ export function createServer(d: Deps & { workforce: Workforce; home: string }, t
         const p = m.groups?.project ? decodeURIComponent(m.groups.project) : ''
         if (p && !store.project(p)) missing('project')
         const a = m.slice(p ? 2 : 1).map((x) => decodeURIComponent(x))
-        const out = await h({ p, a, q, s, url, b: ['POST', 'PUT', 'PATCH'].includes(method) ? await body(q) : undefined })
+        const b = ['POST', 'PUT', 'PATCH'].includes(method) ? await body(q) : undefined,
+          asker = { id: me.id, name: me.name, over: false },
+          out = await asking
+            .run(asker, async () => h({ me, p, a, q, s, url, b }))
+            .finally(() => {
+              asker.over = true
+            })
         if (out !== undefined && !s.headersSent)
           s.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(out))
         return

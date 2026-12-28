@@ -725,6 +725,21 @@ function Live({
 }
 
 /** A running service has no screen, so its place is taken by what one would do with it: ask it something. */
+/** What a product without pages was last asked, and what it said: something to see while it is not running. */
+function Lately({ project }: { project: string }) {
+  const { state } = useStore(),
+    { reel, data } = useTries(project, state?.projects.find((c) => c.project.id === project)?.tries ?? [])
+  if (!data || !reel.steps.length) return null
+  return (
+    <div className="lately">
+      <h3>From its last test</h3>
+      <a href={href(project, 'promises', { claim: data.claim.id })} aria-label={`Watch the test: ${data.claim.title}`}>
+        <Exchange reel={reel} plain />
+      </a>
+      <Caption reel={reel} />
+    </div>
+  )
+}
 function Service({ view }: { view: ProjectView }) {
   const id = view.project.id,
     { busy, error, act } = useAction()
@@ -874,7 +889,7 @@ function Stage({ view, shot }: { view: ProjectView; shot: string | null }) {
   ) : view.command ? (
     <Command view={view} command={view.command} />
   ) : rest ? (
-    <section className={shot ? 'window resting' : 'sheet making'} aria-label="The product">
+    <section className={shot ? 'window resting' : 'sheet asleep'} aria-label="The product">
       {shot && <Picture project={id} name={shot} />}
       <div>
         <h2>Version {rest.data.version} is not running</h2>
@@ -889,6 +904,7 @@ function Stage({ view, shot }: { view: ProjectView; shot: string | null }) {
           </button>
         </div>
       </div>
+      {!shot && <Lately project={id} />}
     </section>
   ) : view.hasDesign ? (
     <section className="window" aria-label="Prototype">

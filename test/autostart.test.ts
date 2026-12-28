@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { unitText } from '../src/server/autostart.ts'
 
-test('the unit that starts Factory at sign-in is accepted by systemd, whatever is in the paths', () => {
+test('the unit that starts Ptah at sign-in is accepted by systemd, whatever is in the paths', () => {
   const dir = mkdtempSync(join(tmpdir(), 'factory unit-'))
   try {
     const text = unitText({

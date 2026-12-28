@@ -13,7 +13,7 @@ export interface Module {
 function Strip({ files, of }: { files: number[]; of: number }) {
   const most = files.slice(0, 40)
   return (
-    <span className="strip" style={{ width: `${Math.max(2.5, (files.reduce((a, b) => a + b, 0) / of) * 100)}%` }} aria-hidden="true">
+    <span className="bars-of" style={{ width: `${Math.max(2.5, (files.reduce((a, b) => a + b, 0) / of) * 100)}%` }} aria-hidden="true">
       {most.map((n, i) => (
         <i key={i} style={{ flexGrow: Math.max(1, n) }} />
       ))}

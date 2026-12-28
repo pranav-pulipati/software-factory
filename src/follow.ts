@@ -10,7 +10,7 @@ export interface Door {
 export function door(base: string, token: string): Door {
   const headers = { authorization: `Bearer ${token}` },
     gone = () => {
-      throw new Error('Factory is not running. Start it with: factory serve')
+      throw new Error('Ptah is not running. Start it with: ptah serve')
     }
   return {
     async api(method, path, body) {
@@ -111,7 +111,7 @@ export async function follow(
       const end = /^run\.(done|failed|cancelled|waiting)$/.exec(e.type)
       if (end) return end[1] as Run['status']
     }
-    throw new Error('Factory stopped. Work goes on when it is started again')
+    throw new Error('Ptah stopped. Work goes on when it is started again')
   } finally {
     over.abort()
   }
@@ -141,7 +141,7 @@ export async function outcome(d: Door, project: string, run: string): Promise<st
   if (r.status === 'failed') return `It could not be finished: ${line(r.error, 1500)}`
   if (r.status === 'waiting') {
     const ask: Attention | undefined = v.attention.find((a: Attention) => a.run === run) ?? v.attention[0]
-    return `It waits for the owner${ask ? `: ${line(ask.title)}. ${line(ask.detail, 400)}` : ''}\nOnly the owner decides that: factory approve ${project}, or factory open`
+    return `It waits for the owner${ask ? `: ${line(ask.title)}. ${line(ask.detail, 400)}` : ''}\nOnly the owner decides that: ptah approve ${project}, or ptah open`
   }
   const change = String(r.input['change'] ?? '')
   if (r.status !== 'done' || !change) return `It is ${r.status}.`
@@ -156,9 +156,9 @@ export async function outcome(d: Door, project: string, run: string): Promise<st
   out.push('', `New requirements met: ${met} of ${c.promises.length}. Older ones that still hold: ${c.kept}.`)
   for (const x of c.promises) out.push(`  ${x.state === 'proven' ? 'met    ' : `${x.state}`.padEnd(7)}  ${line(x.title, 200)}`)
   if (c.undone.length) {
-    out.push('', 'No longer met since commits that did not come from Factory. This change leaves them alone:')
+    out.push('', 'No longer met since commits that did not come from Ptah. This change leaves them alone:')
     for (const x of c.undone) out.push(`  - ${line(x.title, 200)}`)
-    out.push('Say so if you want them back, for example: factory do "Make these hold again"')
+    out.push('Say so if you want them back, for example: ptah do "Make these hold again"')
   }
   if (c.caught.length) {
     out.push('', 'Caught and put right before it reached you:')

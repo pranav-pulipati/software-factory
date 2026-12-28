@@ -1,4 +1,5 @@
-import type { Flow, FlowLine, FlowRow, FlowWho, Role } from '../kernel/types.ts'
+import { OWNER, type Me } from './people.ts'
+import type { FactoryEvent, Flow, FlowLine, FlowRow, FlowWho, Role } from '../kernel/types.ts'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { brief } from '../kernel/text.ts'
@@ -31,13 +32,16 @@ const DOES: Partial<Record<Role, string>> = {
   'design-review': 'Looking at the pages',
 }
 const YOU: FlowWho = { kind: 'you', name: 'You' },
-  FACTORY: FlowWho = { kind: 'factory', name: 'Factory' },
+  FACTORY: FlowWho = { kind: 'factory', name: 'Ptah' },
   FIRST = 'first',
   MOST = 80
 const change = (id: string) => /^change-\d+/.exec(id)?.[0] ?? null
 
 /** Who works on what in one product: a line for each piece of work, what happened on it, and what waits for the owner. All of it is from the record; people are those whose names are on commits and issues. */
-export async function flow(d: Deps, p: string): Promise<Flow> {
+export async function flow(d: Deps, p: string, me: Me = OWNER): Promise<Flow> {
+  const owner: FlowWho = me.may === 'own' ? YOU : { kind: 'person', name: 'Owner' },
+    person = (e: FactoryEvent): FlowWho =>
+      typeof e.data['who'] !== 'string' ? owner : e.data['whoId'] === me.id ? YOU : { kind: 'person', name: e.data['who'] }
   const { store: s, engine } = d,
     runs = engine.runs(p),
     project = s.project(p)!,
@@ -46,11 +50,11 @@ export async function flow(d: Deps, p: string): Promise<Flow> {
     )
   const rows: FlowRow[] = [],
     lines = new Map<string, FlowLine>(),
-    nodes = s.nodes<{ issue?: { number: number; url: string; by: string } }>(p, 'change')
+    nodes = s.nodes<{ issue?: { number: number; url: string; by: string }; ticket?: { by: string } }>(p, 'change')
   if ([...of.values()].includes(FIRST)) {
     const r = runs.find((x) => x.workflow === 'create')!
     lines.set(FIRST, { id: FIRST, title: 'The first version', from: r.created, to: null, state: 'open', now: null })
-    rows.push({ at: r.created, line: FIRST, kind: 'asked', who: YOU, what: brief(project.idea), session: null, commit: null })
+    rows.push({ at: r.created, line: FIRST, kind: 'asked', who: owner, what: brief(project.idea), session: null, commit: null })
   }
   for (const n of nodes) {
     lines.set(n.id, { id: n.id, title: brief(n.title), from: n.created, to: null, state: 'open', now: null })
@@ -60,12 +64,12 @@ export async function flow(d: Deps, p: string): Promise<Flow> {
   for (const e of s.events(p, 0, 1e6)) {
     const id = String(e.data['id'] ?? '')
     if (e.type === 'change.requested' && lines.has(id)) {
-      const issue = nodes.find((n) => n.id === id)?.data.issue
+      const issue = ((x) => x?.issue ?? x?.ticket)(nodes.find((n) => n.id === id)?.data)
       rows.push({
         at: e.ts,
         line: id,
         kind: 'asked',
-        who: issue ? { kind: 'person', name: issue.by } : e.actor === 'owner' ? YOU : FACTORY,
+        who: issue ? { kind: 'person', name: issue.by } : e.actor === 'owner' ? person(e) : FACTORY,
         what: lines.get(id)!.title,
         session: null,
         commit: null,
@@ -95,9 +99,37 @@ export async function flow(d: Deps, p: string): Promise<Flow> {
       })
     }
   }
-  const working = s.all('SELECT id, run, role, status, started, ended FROM sessions WHERE project=?', p) as {
+  const names = new Map(s.nodes<{ name?: string }>(p, 'claim').map((n) => [n.id, n.data.name ?? brief(n.title)])),
+    named = (id: string) => `\u201c${names.get(id) ?? 'something taken out since'}\u201d`,
+    verdicts = s.events(p, 0, 1e6).filter((e) => e.type === 'referee.verdict'),
+    written = s.events(p, 0, 1e6).filter((e) => e.type === 'check.ready')
+  /** What came of it, where the record says so: which test was judged, and who was wrong. */
+  const came = (x: { run: string | null; role: Role; step: string | null; started: number; ended: number | null }) => {
+    const until = (x.ended ?? 0) + 3000,
+      within = (e: { run: string | null; ts: number }, from: number) => e.run === x.run && e.ts >= from && e.ts <= until
+    if (x.role === 'referee') {
+      const v = verdicts.filter((e) => within(e, x.started))
+      if (v.length === 1)
+        return v[0]!.data['fault'] === 'check'
+          ? `Found the test of ${named(String(v[0]!.data['claim']))} wrong, not the work`
+          : `Found the work wrong at ${named(String(v[0]!.data['claim']))}`
+      if (v.length) return `Judged ${v.length} tests that failed`
+    }
+    if (x.role === 'qa') {
+      if (x.step?.startsWith('show:')) return 'Took the pictures of before and after'
+      const wrong = verdicts.find((e) => e.run === x.run && e.data['fault'] === 'check' && x.started - e.ts < 5000 && x.started >= e.ts),
+        made = new Set(written.filter((e) => within(e, x.started)).map((e) => String(e.data['id']).replace(/^check:/, '')))
+      if (wrong) return `Corrected the test of ${named(String(wrong.data['claim']))}`
+      if (made.size === 1) return `Wrote the test of ${named([...made][0]!)}`
+      if (made.size) return `Wrote ${made.size} tests`
+    }
+    if (x.role === 'reviewer' && x.step === 'talk') return 'Answered your question'
+    return DID[x.role]!
+  }
+  const working = s.all('SELECT id, run, role, step, status, started, ended FROM sessions WHERE project=?', p) as {
     id: string
     run: string | null
+    step: string | null
     role: Role
     status: string
     started: number
@@ -117,9 +149,10 @@ export async function flow(d: Deps, p: string): Promise<Flow> {
         line: l.id,
         kind: 'worked',
         who: { kind: 'agent', name: '', role: x.role },
-        what: DID[x.role]!,
+        what: came(x),
         session: x.id,
         commit: null,
+        took: x.ended - x.started,
       })
   }
   const waiting = inbox(d)
@@ -143,7 +176,7 @@ export async function flow(d: Deps, p: string): Promise<Flow> {
   const repo = d.factory.repo(p),
     log = existsSync(join(repo.path, '.git')) ? await repo.log(MOST) : []
   for (const c of log)
-    if (!/^Factory\b/.test(c.author))
+    if (!/^(Ptah|Factory)\b/.test(c.author))
       rows.push({
         at: c.ts,
         line: null,

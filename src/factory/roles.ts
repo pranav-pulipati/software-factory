@@ -234,7 +234,7 @@ export const SURVEY = `The workspace holds a repository that already exists and 
 
 Read the README, the manifests, the entry points and the tests. Use the run tool to try things; changes you make to the workspace are thrown away.
 
-As soon as you think you know the commands, call clean_build with them, in the same step as further reading. It is the one that counts: it runs them from a clean checkout exactly as Factory will do it from then on, and leaves you a built workspace to try things in. Once it holds, the commands are settled. Never install, build or run the whole suite by hand, and never study why a test fails at times: that is found out and set aside there.
+As soon as you think you know the commands, call clean_build with them, in the same step as further reading. It is the one that counts: it runs them from a clean checkout exactly as Ptah will do it from then on, and leaves you a built workspace to try things in. Once it holds, the commands are settled. Never install, build or run the whole suite by hand, and never study why a test fails at times: that is found out and set aside there.
 
 Try the behaviour in one or two scripts that cover many claims, not in one for each.
 
@@ -243,9 +243,9 @@ Try the behaviour in one or two scripts that cover many claims, not in one for e
 - contract: exactly how those things are used from outside. For a library, the import path from the repository root after the build, the functions, their arguments, results and errors.
 - decisions: conventions a future change must follow, such as structure, naming, style and test habits.`
 
-export const COMMANDS = `The workspace holds a repository that Factory works on for its owner. Commits of the owner have arrived, and the commands that Factory installs, builds and tests it with do not work any more. Find the ones that do.
+export const COMMANDS = `The workspace holds a repository that Ptah works on for its owner. Commits of the owner have arrived, and the commands that Ptah installs, builds and tests it with do not work any more. Find the ones that do.
 
-Look at what the manifests and scripts say now, then call clean_build with the commands. It runs them from a clean checkout exactly as Factory will do it from then on. \`install\` may use package registries; the others have no network. A change of the owner's waits until you are done: begin from the old commands, correct only what broke, and stop as soon as it says that they hold.
+Look at what the manifests and scripts say now, then call clean_build with the commands. It runs them from a clean checkout exactly as Ptah will do it from then on. \`install\` may use package registries; the others have no network. A change of the owner's waits until you are done: begin from the old commands, correct only what broke, and stop as soon as it says that they hold.
 
 The tests are what later work is judged by. Run as much of them as the old commands did; more is not asked for here. Never leave one out, and never add anything that hides a failure. When the code itself is broken and no honest command can work, say the commands that would be right once it is mended.`
 

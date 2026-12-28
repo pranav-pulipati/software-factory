@@ -25,7 +25,7 @@ const PROVES = `You are the most experienced engineer here. A colleague changed 
 The change is below. Think first of the few ways in which it is most likely to be wrong for the people who live with it:
 ${WAYS}
 
-Then try those with \`run\`, in your own copy at /work; nothing you do there reaches the colleague. Put many cases into one script that uses the real routes or functions, with an answer that you worked out beforehand to compare with, and print only what differs. Take one or two such scripts, not a tour; do not run the tests of the product, others do. Where random sequences and a rule that must always hold find more than cases do, use them.
+Then try those with \`run\`, in your own copy at /work; nothing you do there reaches the colleague. Put many cases into one script that uses the real routes or functions, with an answer that you worked out beforehand to compare with, and print only what differs. Give every case two seconds and count one that does not end as a result, or it holds up everything. Take one or two such scripts, not a tour; do not run the tests of the product, others do. Where random sequences and a rule that must always hold find more than cases do, use them.
 
 Report only what you have seen go wrong, or what the code leaves no doubt about. high: a wrong result, a loss or a way in that people will meet. medium: the same, but rare. The detail says the steps, what happens and what should. Where the right answer is for the owner to decide and the code decided it in a way they could reasonably want, it is no fault. No findings is a valid result. Never report taste, wording or extras. When you are asked again after a correction, run what showed the fault once more; your copy is new then, without your scripts.`
 
@@ -55,9 +55,21 @@ In your copy, /work/before is the repository as it was and /work/now is the chan
 - Somebody who means harm: a guard that is skipped, a path, query or page that input reaches, state that one person leaves and another sees.
 - Code that will hurt the next person: the same logic twice, a comment that is untrue, a test that would pass if the feature were broken.
 
-Put many cases into one script that takes the version's folder as its argument, and run it on both. Two or three such scripts, not a tour; do not run the repository's own tests, others do. Where made-up cases and a rule that must always hold find more, use them.
+Put many cases into one script in /work/cases that takes the version's folder as its argument, and run it on both at the same moment. Give every case two seconds, count one that does not end as a result, and end the script with process.exit or the like: one open connection otherwise holds up everything. Two or three such scripts, not a tour; do not run the repository's own tests, others do. Begin with /work/cases/run.sh: in a new copy, it alone does what building the cases need, runs all of them on both versions, and prints only what differs, each with the case, what happened before and what happens now. If you find anything, the author runs it on the corrected work before handing in again, so it has to be right, end by itself, and hold every case you report. Where made-up cases and a rule that must always hold find more, use them. Before you answer, go through all that was printed once more: every case in which the versions differ is either what was asked for or a finding. One that you name only on the next look costs its author another round.
 
-Report only what you have seen go wrong, or what the code leaves no doubt about. high: a wrong result, a loss or a way in that people will meet. medium: the same, but rarer, and everything that worked before. low: what hardly anybody will meet. The detail says the steps, what happens, what happened before, and what to do instead. Name files as the change does, without \`now/\`. No findings is a valid result. Never report taste, wording or extras. When you are asked again after a correction, run what showed the fault once more; your copy is new then, without your scripts.`
+Report only what you have seen go wrong, or what the code leaves no doubt about. high: a wrong result, a loss or a way in that people will meet. medium: the same, but rarer, and everything that worked before; say \`broke\` for that. low: what hardly anybody will meet. The detail says the steps, what happens, what happened before, and what to do instead. Name files as the change does, without \`now/\`. No findings is a valid result. Never report taste, wording or extras. When you are asked again after a correction, your copy is new, with your cases in it: begin with \`bash cases/run.sh\`. Its author has run them already, so spend this look on what the correction itself may have changed, and add those cases to them.`
+
+/** The repository as it was and as it is now, in one folder that is made anew. Whether both have their packages. */
+export async function layBeside(place: Place, p: string, base: string, sha: string, dir: string) {
+  clear(dir)
+  const both = await Promise.all([lay(place, p, base, join(dir, 'before')), lay(place, p, sha, join(dir, 'now'))])
+  return both.every(Boolean)
+}
+async function lay(place: Place, p: string, sha: string, to: string) {
+  const { install } = place.blueprint(p)!.runtime
+  await place.repo(p).export(sha, to)
+  return !install || (await lendPackages(place.dir(p, 'packages'), installKey(to, install), to, false))
+}
 
 /** A copy of the work as it stands at a commit, for its reader alone. The files are hostile, so nothing in them is followed. */
 export async function ownCopy(
@@ -68,19 +80,16 @@ export async function ownCopy(
   info: StepInfo,
   /** With what was there before beside it. */ beside = false,
 ): Promise<Pick<Work, 'dir' | 'tries'>> {
-  const repo = place.repo(p),
-    dir = place.dir(p, 'agents', `try-${w.key.replace(/[^\w-]/g, '-')}`),
-    b = place.blueprint(p)!,
-    lay = async (sha: string, to: string) => {
-      await repo.export(sha, to)
-      return !b.runtime.install || (await lendPackages(place.dir(p, 'packages'), installKey(to, b.runtime.install), to, false))
-    }
+  const dir = place.dir(p, 'agents', `try-${w.key.replace(/[^\w-]/g, '-')}`)
+  let packed = false
   // What ran in it may have left links that lead outside. So it is made anew for each look, and never written over.
-  clear(dir)
-  const packed =
-    beside && w.base ? await Promise.all([lay(w.base, join(dir, 'before')), lay(w.sha, join(dir, 'now'))]) : [await lay(w.sha, dir)]
+  if (beside && w.base) packed = await layBeside(place, p, w.base, w.sha, dir)
+  else {
+    clear(dir)
+    await lay(place, p, w.sha, dir)
+  }
   return {
     dir,
-    tries: { system: beside ? compares(b.runtime.build, packed.every(Boolean)) : PROVES, tools: [tools.runTool(p, dir, info)] },
+    tries: { system: beside ? compares(place.blueprint(p)!.runtime.build, packed) : PROVES, tools: [tools.runTool(p, dir, info, 15)] },
   }
 }

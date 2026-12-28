@@ -31,11 +31,13 @@ const PARTS = [
   'talk',
   'consent',
   'github',
+  'linear',
   'tools',
   'commands',
   'orders',
   'own',
   'proving',
+  'cases',
   'gates',
   'rehearsal',
   'work',
@@ -171,6 +173,22 @@ test('a page moves only what is its own: a class that is placed or shifted on on
   assert.ok(moved.length > 3)
   assert.deepEqual(
     moved.filter((c) => css.some(([f, text]) => f !== page[0] && new RegExp(`\\.${c}(?![\\w-])`).test(text))),
+    [],
+  )
+})
+
+test("a page never gives another page's class a look by accident", () => {
+  const dir = join(import.meta.dirname, '../ui/src/styles'),
+    at = new Map<string, Set<string>>()
+  for (const f of readdirSync(dir)) {
+    const css = readFileSync(join(dir, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    for (const m of css.matchAll(/(?:^|[{};])\s*([^{};@]+?)\s*\{/g))
+      for (const one of m[1]!.split(',').map((x) => x.trim())) if (/^\.[\w-]+$/.test(one)) at.set(one, (at.get(one) ?? new Set()).add(f))
+  }
+  // These files belong to one page each, so a name in them has to be theirs alone.
+  const twice = [...at].filter(([, fs]) => fs.size > 1 && ['live.css', 'lanes.css', 'anatomy.css', 'home.css'].some((f) => fs.has(f)))
+  assert.deepEqual(
+    twice.map(([c, fs]) => `${c}: ${[...fs].join(', ')}`),
     [],
   )
 })

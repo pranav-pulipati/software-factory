@@ -1,45 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { Ask, ProjectCard } from '../../../src/kernel/types.ts'
+import type { Ask, ProjectCard, WorkView } from '../../../src/kernel/types.ts'
 import { post } from '../api.ts'
 import { refresh, useStore } from '../store.ts'
 import { href } from '../router.ts'
 import { plural, when } from '../format.ts'
-import { Icon, Loading, Problem, coded, useLoad } from '../ui.tsx'
+import { Icon, Loading, Mark, Problem, coded, useLoad } from '../ui.tsx'
 import { Top } from '../Top.tsx'
 import { Small } from './Home.tsx'
+import { Asker, RANK, age, keyOf, sorted, waited } from '../asks.tsx'
+import { workName } from '../sentences.ts'
 import { Answers, TryFirst } from './Decide.tsx'
 import { Evidence } from './Report.tsx'
-
-const SIGN = {
-  question: 'ask',
-  blueprint: 'plan',
-  design: 'look',
-  release: 'go',
-  failed: 'warn',
-  incident: 'warn',
-  rule: 'rule',
-  proposal: 'plan',
-} as const
-/** How long something has waited: said by its colour as well, once it is a day. */
-const age = (since: number) => {
-  const h = (Date.now() - since) / 3600e3
-  return h > 72 ? 'late' : h > 24 ? 'old' : undefined
-}
-const waited = (since: number) => {
-  const h = (Date.now() - since) / 3600e3
-  return h < 1 ? 'new' : h < 24 ? `${Math.floor(h)} h` : `${Math.floor(h / 24)} d`
-}
-const key = (a: Ask) => `${a.project}/${a.id}`
-const KIND: Record<Ask['kind'], string> = {
-  question: 'A question',
-  blueprint: 'A plan',
-  design: 'A design',
-  release: 'A release',
-  failed: 'Work that stopped',
-  incident: 'Something broke',
-  rule: 'A rule',
-  proposal: 'A proposal',
-}
+import { Whose } from '../people.tsx'
 
 /** One decision, with everything it takes to decide it. */
 function Decision({
@@ -52,7 +24,9 @@ function Decision({
   of,
   step,
   also,
+  changed,
 }: {
+  changed: () => void
   nth: number
   of: number
   step: (n: number) => void
@@ -96,6 +70,7 @@ function Decision({
           </span>
         </p>
         <h1>{ask.title}</h1>
+        <Whose ask={ask} changed={changed} />
         {ask.why && <p className="why">{coded(ask.why)}</p>}
         {ask.points.length > 0 &&
           !ask.change &&
@@ -146,15 +121,7 @@ function Decision({
     </article>
   )
 }
-/** What cannot wait stands first: what is broken, then what only needs a yes, then what holds work up, then the rest. */
-const RANK: Record<Ask['kind'], number> = { incident: 0, failed: 0, release: 1, design: 1, blueprint: 1, question: 2, rule: 3, proposal: 3 }
 const BAND = ['Broken or stopped', 'Ready for your yes', 'Work waits for an answer', 'Whenever you like']
-const sorted = (asks: Ask[]) => {
-  const at = [...new Set(asks.map((a) => a.project))]
-  return [...asks].sort(
-    (a, b) => RANK[a.kind] - RANK[b.kind] || (a.kind === 'question' ? at.indexOf(a.project) - at.indexOf(b.project) : 0),
-  )
-}
 /** What waits, as a list that can be read at a glance: the decision in full, and under it whose it is. */
 function Waiting({ asks, at, names, show }: { asks: Ask[]; at: Ask; names: Map<string, ProjectCard>; show: (a: Ask) => void }) {
   const name = (a: Ask) => names.get(a.project)?.project.name ?? a.project,
@@ -167,7 +134,7 @@ function Waiting({ asks, at, names, show }: { asks: Ask[]; at: Ask; names: Map<s
   }
   const under = (a: Ask) => {
     if (a.kind === 'rule') return 'A rule for everything you make'
-    return a.kind === 'question' ? '' : name(a)
+    return a.with ? `${name(a)}, for ${a.with.name ?? 'the owner'}` : name(a)
   }
   return (
     <nav className="waiting" aria-label="What waits for you">
@@ -178,14 +145,10 @@ function Waiting({ asks, at, names, show }: { asks: Ask[]; at: Ask; names: Map<s
             <span>{list.length}</span>
           </h2>
           <ol>
-            {list.map((a, n) => (
-              <li key={key(a)}>
-                {a.kind === 'question' && list[n - 1]?.project !== a.project && <p className="of">{name(a)}</p>}
+            {list.map((a) => (
+              <li key={keyOf(a)}>
                 <button className="quiet" aria-current={a === at ? 'true' : undefined} onClick={() => show(a)}>
-                  <span className={`sign sign-${a.kind}`} title={KIND[a.kind]}>
-                    <Icon name={SIGN[a.kind]} />
-                    <span className="sr">{KIND[a.kind]}: </span>
-                  </span>
+                  <Asker kind={a.kind} />
                   <b>{a.kind === 'rule' ? (a.points[0] ?? a.title) : a.title}</b>
                   {a.kind !== 'rule' && (
                     <time className={age(a.since)} dateTime={new Date(a.since).toISOString()}>
@@ -200,6 +163,53 @@ function Waiting({ asks, at, names, show }: { asks: Ask[]; at: Ask; names: Map<s
         </section>
       ))}
     </nav>
+  )
+}
+
+/** Nothing waits: every product says so for itself, with the last thing that was done for it. */
+function Settled({ all, decided, working }: { all: ProjectCard[]; decided: boolean; working: number }) {
+  const { data } = useLoad<WorkView>('/work', null)
+  return (
+    <div className="settled">
+      <h1>{decided ? 'All decided' : 'Nothing waits for you'}</h1>
+      <p>
+        {working ? (
+          <>
+            <a href="#/agents">{plural(working, 'agent')}</a> {working === 1 ? 'goes' : 'go'} on working. You will find it here when one
+            needs you.
+          </>
+        ) : (
+          <>
+            When something needs a decision only you can make, you will find it here. You choose what that is in <a href="#/how">Process</a>
+            .
+          </>
+        )}
+      </p>
+      <ul>
+        {all.map((c) => {
+          const last = data?.products.find((p) => p.id === c.project.id)?.runs[0]?.run,
+            of = Object.values(c.counts).reduce((a, b) => a + b, 0)
+          return (
+            <li key={c.project.id}>
+              <a href={href(c.project.id, last ? 'live' : 'product')}>
+                <Small card={c} />
+                <strong>{c.project.name}</strong>
+                <span className="last-done">{last && workName(last)}</span>
+                <span className="settled-met">
+                  {of > 0 && (
+                    <>
+                      <Mark state={c.counts.proven === of ? 'proven' : c.counts.refuted ? 'refuted' : 'stale'} label={false} />
+                      {c.counts.proven} of {of} met
+                    </>
+                  )}
+                </span>
+                <time>{last && when(last.updated)}</time>
+              </a>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
   )
 }
 
@@ -221,10 +231,10 @@ export function Inbox({
   const cards = new Map((state?.projects ?? []).map((c) => [c.project.id, c]))
   // What was put off comes last. What was settled is gone at once, before the server has said so.
   const asks = useMemo(
-    () => sorted((data ?? []).filter((a) => !done.includes(key(a)))).sort((a, b) => put.indexOf(key(a)) - put.indexOf(key(b))),
+    () => sorted((data ?? []).filter((a) => !done.includes(keyOf(a)))).sort((a, b) => put.indexOf(keyOf(a)) - put.indexOf(keyOf(b))),
     [data, put, done],
   )
-  const ask = asks.find((a) => key(a) === at) ?? asks[0],
+  const ask = asks.find((a) => keyOf(a) === at) ?? asks[0],
     i = ask ? asks.indexOf(ask) : -1
   useEffect(() => {
     if (asked) setAt(asked)
@@ -234,19 +244,19 @@ export function Inbox({
   }, [ask?.project])
   const step = (n: number) => {
     const x = asks[(i + n + asks.length) % asks.length]
-    if (x) setAt(key(x))
+    if (x) setAt(keyOf(x))
   }
   const later = () => {
     if (!ask || asks.length < 2) return
-    setPut((p) => [...p.filter((x) => x !== key(ask)), key(ask)])
+    setPut((p) => [...p.filter((x) => x !== keyOf(ask)), keyOf(ask)])
     setAt(null)
   }
   const settle = async (choice: string | null, text: string) => {
     const a = ask!
     await post(`/projects/${a.project}/settle`, { id: a.id, choice, text })
-    setDone((d) => [...d, key(a)])
+    setDone((d) => [...d, keyOf(a)])
     const next = asks[i + 1]
-    setAt(next ? key(next) : null)
+    setAt(next ? keyOf(next) : null)
     await refresh()
     reload()
     return true
@@ -272,36 +282,19 @@ export function Inbox({
     window.addEventListener('keydown', press)
     return () => window.removeEventListener('keydown', press)
   })
-  const working = state?.working ?? 0
   return (
     <main id="main" tabIndex={-1} className="inbox">
       <Top at="inbox" find={find} />
       {error && !data && <Problem error={error} retry={reload} />}
       {!data && !error && <Loading label="Loading what waits for you" />}
       {data && !ask && (
-        <div className="settled">
-          <span className="pad pad-proven" aria-hidden="true" />
-          <h1>{done.length ? 'All decided' : 'Nothing waits for you'}</h1>
-          <p>
-            {working ? (
-              <>
-                <a href="#/agents">{plural(working, 'agent')}</a> {working === 1 ? 'goes' : 'go'} on working. You will find it here when one
-                needs you.
-              </>
-            ) : (
-              'When something needs a decision only you can make, you will find it here.'
-            )}
-          </p>
-          <p>
-            Want to be asked more often, or less? You choose that in <a href="#/how">How we work</a>.
-          </p>
-        </div>
+        <Settled all={(state?.projects ?? []).filter((c) => !c.project.archived)} decided={done.length > 0} working={state?.working ?? 0} />
       )}
       {ask && (
         <div className="desk">
-          {asks.length > 1 && <Waiting asks={asks} at={ask} names={cards} show={(a) => setAt(key(a))} />}
+          {asks.length > 1 && <Waiting asks={asks} at={ask} names={cards} show={(a) => setAt(keyOf(a))} />}
           <Decision
-            key={key(ask)}
+            key={keyOf(ask)}
             ask={ask}
             card={cards.get(ask.project)}
             settle={settle}
@@ -310,6 +303,7 @@ export function Inbox({
             nth={i + 1}
             of={asks.length}
             step={step}
+            changed={reload}
             also={asks.filter((a) => a !== ask && a.project === ask.project && a.kind === 'question' && ask.kind === 'question').length}
           />
         </div>

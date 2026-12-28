@@ -1,5 +1,6 @@
 import type { Role } from '../../src/kernel/types.ts'
 import { ROLE } from './format.ts'
+import { WORK } from './trades.ts'
 
 /** Every kind of agent has one mark, the same wherever it is named: the tool of its trade. */
 const MARK: Record<Role, string> = {
@@ -20,23 +21,7 @@ const MARK: Record<Role, string> = {
     'M1.500 8S4 3.800 8 3.800 14.500 8 14.500 8 12 12.200 8 12.200 1.500 8 1.500 8zM8 9.800a1.800 1.800 0 1 0 0-3.600 1.800 1.800 0 0 0 0 3.600z',
   historian: 'M8 14a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM8 4.800V8l2.300 1.500',
 }
-/** What kind of work it is. Each kind has one colour, wherever it is shown, and never without its mark and its name. */
-export const WORK: Record<Role, 'plan' | 'shape' | 'make' | 'check'> = {
-  interviewer: 'plan',
-  researcher: 'plan',
-  architect: 'plan',
-  historian: 'plan',
-  designer: 'shape',
-  visitor: 'shape',
-  builder: 'make',
-  engineer: 'make',
-  helper: 'make',
-  qa: 'check',
-  referee: 'check',
-  reviewer: 'check',
-  security: 'check',
-  'design-review': 'check',
-}
+
 const Tile = ({ d }: { d: string }) => (
   <svg className="agent-mark" viewBox="-3 -3 22 22" aria-hidden="true">
     <path d={d} />
@@ -54,13 +39,17 @@ const OWN = {
   watch: 'M1.500 8.500h3l2-5 3 9.500 2-4.500h3',
   hold: 'M2.800 8.600l3.500 3.400 6.900-7.600',
   touch: 'M3 8h3.500c3 0 2.500-4 6-4M6.500 8c3 0 2.500 4 6 4',
+  stopped: 'M8 2.500v7M8 13.200v.3',
   you: MARK.visitor,
-  factory: 'M2 13.500V7l4 2.500V7l4 2.500V3h4v10.500z',
+  /** A look that the owner added. An agent does it, with their words. */
+  added: MARK['design-review'],
+  /** The pillar of Ptah, who made things by naming them. */
+  factory: 'M8 2.500a5.500 5.500 0 1 0 0 11 5.500 5.500 0 0 0 0-11zM8 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
 } as const
 /** Only the mark, where the name stands on a line of its own beside it. */
 export const Sign = ({ of }: { of: Role | keyof typeof OWN }) =>
   of in OWN ? (
-    <span className={`sign-tile${of === 'you' ? ' w-you' : ''}`}>
+    <span className={`sign-tile${of === 'you' || of === 'added' ? ' w-you' : of === 'stopped' ? ' w-halt' : ''}`}>
       <Tile d={OWN[of as keyof typeof OWN]} />
     </span>
   ) : (

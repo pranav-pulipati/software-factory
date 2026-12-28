@@ -15,6 +15,14 @@ Errors are `{ "error": "plain sentence" }` with a 4xx or 5xx status. Types are i
 | PUT `/api/way` | `{steps?: OwnStep[], policy?: Policy}` | the owner's own steps (at most six) as a new version, and where they are asked |
 | POST `/api/way/draft` | `{text, steps?, policy?}` | a wish in plain words as a `WayDraft`; nothing holds before it is put |
 | GET `/api/time` | | `OverTime`: all products side by side in time, and what every day brought |
+| GET `/api/account` | | `Account`: how the models are paid for and what was used today and this month. Never the key, only its last four characters |
+| GET, POST `/api/people` | `{name, may: 'look' \| 'ask' \| 'decide'}` | the people besides the owner; inviting gives `{people, key}`, and the key is told this once. Owner only |
+| PUT, DELETE `/api/people/:id` | `{may}` | changes what somebody may do, or takes their key away; what they have open ends at once |
+| PUT `/api/projects/:id/assign` | `{id, to}`, a person's id, `owner` or null | says whose decision it is. Anybody who may decide still can |
+| GET, PUT `/api/connections` | `{linear?, messages?}`, empty to remove | a Linear key and an address for messages (Slack, Discord, ntfy, or any that takes JSON). Each is tried before it is kept, encrypted, and never told again |
+| PUT `/api/account/awake` | `{on}` | `Account`. While agents work and it is plugged in, this computer does not go to sleep by itself |
+| PUT `/api/account/limits` | `{ day, work }`, dollars at list prices or null | `Account`. Nobody new begins once a limit is reached; what is under way is finished with its tests. Raising it wakes what waited |
+| PUT `/api/account/key` | `{ key }`, empty to remove it | `Account`. The key is tried with Anthropic first, and kept encrypted where the system can |
 | GET `/api/ready` | | `Fitness[]`: what this computer needs before the factory can work, and what to do about what is missing |
 | GET `/api/expected` | | what a first version and a change usually cost and take here, from finished work; null with fewer than three |
 | GET `/api/practice/:station` | | one step: its roles with model and instructions, and every wording the owner gave it with what was done under it |
@@ -38,7 +46,8 @@ Errors are `{ "error": "plain sentence" }` with a 4xx or 5xx status. Types are i
 | GET, PUT `/api/projects/:id/orders` | `{id?, words, when: 'day' \| 'week' \| 'month' \| 'release', act?, on?}` | `Order[]`: what somebody looks after from now on; `act` lets the first proposal begin by itself. At most twelve |
 | POST `/api/projects/:id/orders/:id/look` | | looks now: `{run}` |
 | DELETE `/api/projects/:id/orders/:id` | | takes the order out |
-| GET, PUT `/api/projects/:id/github` | `{label?, issues?, open?, answer?, merge?}` or `{off: true}` | what Factory may do on GitHub by itself: take issues with that label as work, open pull requests, answer reviews, merge |
+| GET, PUT `/api/projects/:id/linear` | `{label?, answer?}` or `{off: true}` | issues in Linear with that label become work. A label belongs to one product |
+| GET, PUT `/api/projects/:id/github` | `{label?, issues?, open?, answer?, merge?}` or `{off: true}` | what Ptah may do on GitHub by itself: take issues with that label as work, open pull requests, answer reviews, merge |
 | GET `/api/projects/:id/flow` | | `Flow`: who works on what, a line for each piece of work, with the people named on commits and issues, and what waits for the owner |
 | POST `/api/projects/:id/trace` | | follows every promise through the code once more |
 | GET `/api/projects/:id/anatomy` | | `Anatomy`: the parts of the product, who uses whom, and the way of each promise; `guide` explains it in a few parts with real actions followed through them, once an agent has written it and it was held against what ran |

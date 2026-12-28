@@ -6,12 +6,26 @@ import { ProjectShell } from './views/Project.tsx'
 import { Agents } from './views/Agents.tsx'
 import { Inbox } from './views/Inbox.tsx'
 import { Time } from './views/Time.tsx'
+import { Account } from './views/Account.tsx'
 import { How } from './views/How.tsx'
 import { Palette } from './views/Palette.tsx'
 import { HALL } from './Top.tsx'
 import { Room, useShade, useWide } from './room.tsx'
 import { Side } from './Side.tsx'
+import { LABEL } from './places.ts'
+import { visit } from './steps.ts'
+import { Keys } from './views/Keys.tsx'
+import { toggleSide } from './room.tsx'
 
+const PAGES = [
+  () => import('./views/Plan.tsx'),
+  () => import('./views/Report.tsx'),
+  () => import('./views/Live.tsx'),
+  () => import('./views/Design.tsx'),
+  () => import('./views/Code.tsx'),
+  () => import('./views/Operate.tsx'),
+  () => import('./Machine.tsx'),
+]
 /** Typing surfaces keep their digit keys. */
 const typing = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || !!t.closest('.cm-editor, .xterm'))
@@ -25,6 +39,7 @@ export function App() {
   const shade = useShade(state?.projects ?? []),
     wide = useWide(),
     [making, setMaking] = useState(false),
+    [keys, setKeys] = useState(false),
     [chosen, choose] = useState<string | null>(opened)
   const look = useRef<ReturnType<typeof setTimeout>>(undefined),
     browsing = !route.project && route.hall === 'home'
@@ -33,8 +48,19 @@ export function App() {
     watch(route.project)
   }, [route.project])
   useEffect(() => {
-    document.title = view ? `${view.project.name} · Factory` : route.hall === 'home' ? 'Factory' : `${HALL[route.hall]} · Factory`
+    document.title = view ? `${view.project.name} · Ptah` : route.hall === 'home' ? 'Ptah' : `${HALL[route.hall]} · Ptah`
   }, [view, route.hall])
+
+  const name = view && view.project.id === route.project ? view.project.name : null
+  useEffect(() => {
+    if (route.project ? name : route.hall !== 'home')
+      visit({ to: location.hash, label: route.project ? LABEL[route.view] : HALL[route.hall], of: name })
+  }, [route.project, route.view, route.hall, name])
+  // Every page is fetched while nothing else goes on, so that going there takes no time.
+  useEffect(() => {
+    const t = setTimeout(() => void Promise.all(PAGES.map((p) => p())).catch(() => {}), 1200)
+    return () => clearTimeout(t)
+  }, [])
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -44,6 +70,21 @@ export function App() {
         return
       }
       if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || document.querySelector('dialog[open]')) return
+      if (e.key === '?') {
+        e.preventDefault()
+        setKeys(true)
+        return
+      }
+      if (e.key === '[') {
+        e.preventDefault()
+        toggleSide()
+        return
+      }
+      if (e.key === '/') {
+        e.preventDefault()
+        setPalette(true)
+        return
+      }
       if (e.key === 'n') {
         e.preventDefault()
         setMaking(true)
@@ -76,7 +117,7 @@ export function App() {
       {offline && (
         <div className="offline glass" role="alert">
           <span>
-            <strong>The Factory server is not answering.</strong> What you see may be out of date. Reconnecting.
+            <strong>The Ptah server is not answering.</strong> What you see may be out of date. Reconnecting.
           </span>
           <button className="key" onClick={reconnect}>
             Reconnect now
@@ -103,6 +144,8 @@ export function App() {
             <Agents find={() => setPalette(true)} near={setNear} />
           ) : route.hall === 'inbox' ? (
             <Inbox ask={route.at} find={() => setPalette(true)} near={setNear} />
+          ) : route.hall === 'account' ? (
+            <Account find={() => setPalette(true)} />
           ) : route.hall === 'time' ? (
             <Time find={() => setPalette(true)} near={setNear} />
           ) : route.hall === 'how' ? (
@@ -112,8 +155,9 @@ export function App() {
           )}
         </div>
       </div>
+      {keys && <Keys close={() => setKeys(false)} />}
       {making && <MakeNew close={() => setMaking(false)} />}
-      {palette && <Palette route={route} close={() => setPalette(false)} make={() => setMaking(true)} />}
+      {palette && <Palette route={route} close={() => setPalette(false)} make={() => setMaking(true)} keys={() => setKeys(true)} />}
     </>
   )
 }

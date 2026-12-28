@@ -1,109 +1,171 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
-import type { Flow, FlowLine, FlowRow, FlowWho, ProjectView } from '../../../src/kernel/types.ts'
+import { Initials } from '../people.tsx'
+import type { Flow, FlowRow, FlowWho, ProjectView } from '../../../src/kernel/types.ts'
 import { post } from '../api.ts'
 import { refresh } from '../store.ts'
 import { href } from '../router.ts'
-import { ROLE, plural } from '../format.ts'
+import { ROLE, duration, minute, plural } from '../format.ts'
 import { Empty, Loading, Problem, useLoad } from '../ui.tsx'
-import { Sign, WORK } from '../marks.tsx'
-import { Answers } from './Decide.tsx'
+import { MAIN, beats, flowmap, laneX, toneOf } from '../flowmap.ts'
+import type { FlowMap, Strand } from '../flowmap.ts'
+import { Sign } from '../marks.tsx'
+import { Asked, Work } from './Merge.tsx'
+import { waited } from '../asks.tsx'
 
-const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
-  day = (t: number) => new Date(t).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })
-const KIND: Record<FlowRow['kind'], string> = {
-  asked: 'Asked for',
-  worked: '',
-  back: 'Sent back',
-  released: 'Released',
-  committed: 'Committed',
-}
-const WIDTH = 22,
-  NOW = 'now'
+const day = (t: number) => new Date(t).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })
 /** People have their initials, agents the sign of their trade. */
 function Face({ who }: { who: FlowWho }) {
   if (who.kind === 'agent') return <Sign of={who.role!} />
-  if (who.kind === 'person')
-    return (
-      <span className="face" aria-hidden="true">
-        {(who.name.match(/(?<!\p{L})\p{L}/gu) ?? [...who.name]).slice(0, 2).join('').toUpperCase()}
-      </span>
-    )
+  if (who.kind === 'person') return <Initials name={who.name} />
   return <Sign of={who.kind === 'you' ? 'you' : 'factory'} />
 }
 const named = (w: FlowWho) => (w.kind === 'agent' ? ROLE[w.role!] : w.name)
-/** Each piece of work keeps one lane from its beginning to its end, and a lane is used again once it is free. */
-function lanes(f: Flow): Map<string, number> {
-  const at = new Map<string, number>(),
-    busy: { lane: number; until: number }[] = []
-  for (const l of [...f.lines].sort((a, b) => a.from - b.from)) {
-    let n = 1
-    while (busy.some((b) => b.lane === n && b.until > l.from)) n++
-    at.set(l.id, n)
-    busy.push({ lane: n, until: l.to ?? Infinity })
-  }
-  return at
-}
-const tone = (l: FlowLine) =>
-  l.state === 'waiting' ? 'you' : l.state === 'stopped' ? 'bad' : l.state === 'done' ? 'past' : l.now ? WORK[l.now.role] : 'past'
+/** The number of a version stands on the product's own line. */
+const version = (r: FlowRow) => (r.kind === 'released' ? (/\d+/.exec(r.what)?.[0] ?? null) : null)
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/** The lanes beside one row. `t`: when it was; null above the line of now, where only what waits goes on. */
-function Rails({
-  f,
-  at,
-  t,
-  own,
-  row,
-  count,
+/** Where the light is on a strand, for a height on the page. The way only ever goes up. */
+function along(path: SVGPathElement, y: number) {
+  let a = 0,
+    b = path.getTotalLength()
+  for (let i = 0; i < 16; i++) {
+    const m = (a + b) / 2
+    if (path.getPointAtLength(m).y > y) a = m
+    else b = m
+  }
+  return path.getPointAtLength(b)
+}
+
+/** The lines: each piece of work leaves the product, takes the colour of what is done on it, and comes back as a version. */
+function Lines({
+  m,
+  on,
+  play,
+  done,
 }: {
-  f: Flow
-  at: Map<string, number>
-  t: number | null
-  own: string | null
-  row?: FlowRow
-  count: number
+  m: FlowMap
+  on: string | null
+  play: { id: string; ms: number; still?: boolean } | null
+  done: () => void
 }) {
-  const mine = own ? f.lines.find((l) => l.id === own) : undefined,
-    begins = !!mine && row?.kind === 'asked',
-    ends = !!mine && row?.kind === 'released',
-    lane = mine ? at.get(mine.id)! : 0
-  const x = (n: number) => n * WIDTH + WIDTH / 2,
-    bend = (up: boolean) =>
-      up ? `M${x(0)} 40 C${x(0)} 28 ${x(lane)} 34 ${x(lane)} 20` : `M${x(0)} 20 C${x(0)} 34 ${x(lane)} 28 ${x(lane)} 40`
+  const svg = useRef<SVGSVGElement>(null),
+    head = useRef<SVGGElement>(null),
+    veil = useRef<SVGRectElement>(null),
+    width = laneX(m.lanes) + 16
+  const strand = m.strands.find((s) => s.line.id === play?.id)
+  useEffect(() => {
+    if (!play || !strand) return
+    const box = svg.current!.closest<HTMLElement>('.flowing')!,
+      path = svg.current!.querySelector<SVGPathElement>(`[data-strand="${play.id}"]`)!,
+      rows = strand.rows.map((i) => box.querySelector<HTMLElement>(`[data-row="${i}"]`)!),
+      at = beats(strand.rows.map((i) => (m.places.find((p) => p.kind === 'row' && p.index === i) as { row: FlowRow }).row)),
+      stops = [strand.from, ...strand.stops.slice(1).map((s) => s.y)]
+    if (stops.length < 2) return done()
+    let frame = 0,
+      start = 0,
+      seen = -1
+    const scroller = box.closest<HTMLElement>('.sheet'),
+      step = (now: number) => {
+        start ||= now
+        const t = Math.min(1, (now - start) / play.ms),
+          i = Math.min(
+            at.length - 2,
+            Math.max(
+              0,
+              at.findLastIndex((a) => a <= t),
+            ),
+          ),
+          part = (t - at[i]!) / (at[i + 1]! - at[i]! || 1),
+          // Each step is arrived at and rested on for a moment.
+          ease = 1 - (1 - Math.min(1, part / 0.72)) ** 3,
+          y = stops[i]! + (stops[i + 1]! - stops[i]!) * ease,
+          p = along(path, y)
+        head.current!.setAttribute('transform', `translate(${p.x} ${p.y})`)
+        veil.current!.setAttribute('y', String(y))
+        veil.current!.setAttribute('height', String(Math.max(0, m.high - y)))
+        const reached = part >= 0.6 || t === 1 ? i + 1 : i
+        if (reached !== seen) {
+          rows.forEach((r, k) => {
+            r.classList.toggle('yet', k > reached)
+            r.classList.toggle('here', k === reached)
+          })
+          if (seen >= 0 && scroller && !play.still) {
+            const e = rows[reached]!.getBoundingClientRect(),
+              o = scroller.getBoundingClientRect()
+            if (e.top < o.top + 90 || e.bottom > o.bottom - 60) rows[reached]!.scrollIntoView({ block: 'center', behavior: 'smooth' })
+          }
+          seen = reached
+          box.dispatchEvent(new CustomEvent('reached', { detail: strand.rows[reached] }))
+        }
+        if (t < 1) frame = requestAnimationFrame(step)
+        else done()
+      }
+    box.dataset['playing'] = ''
+    frame = requestAnimationFrame(step)
+    return () => {
+      cancelAnimationFrame(frame)
+      delete box.dataset['playing']
+      for (const r of rows) r.classList.remove('yet', 'here')
+    }
+  }, [play])
   return (
-    <span className="rails" style={{ width: (count + 1) * WIDTH }} aria-hidden="true">
-      {t !== null && <i className="strand main" style={{ left: x(0) }} />}
-      {f.lines.map((l) => {
-        const here =
-          t === null ? l.state === 'waiting' || l.state === 'stopped' || own === NOW : l.from <= t && (l.to === null || l.to >= t)
-        if (!here || (t === null && l.to !== null)) return null
+    <svg ref={svg} className="map-lines" width={width} height={m.high} aria-hidden="true">
+      <defs>
+        {m.strands.map((s) => (
+          <linearGradient
+            key={s.line.id}
+            id={`tone-${s.line.id}`}
+            gradientUnits="userSpaceOnUse"
+            x1="0"
+            x2="0"
+            y1={Math.max(...s.stops.map((x) => x.y), s.to + 1)}
+            y2={Math.min(s.to, ...s.stops.map((x) => x.y))}
+          >
+            {s.stops.map((x, i) => {
+              const a = Math.max(...s.stops.map((v) => v.y), s.to + 1),
+                b = Math.min(s.to, ...s.stops.map((v) => v.y))
+              return <stop key={i} offset={(a - x.y) / (a - b || 1)} className={`tone-${x.tone}`} />
+            })}
+          </linearGradient>
+        ))}
+        <linearGradient id="trunk-end" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stopColor="#fff" stopOpacity=".62" />
+          <stop offset=".86" stopColor="#fff" stopOpacity=".5" />
+          <stop offset="1" stopColor="#fff" stopOpacity="0" />
+        </linearGradient>
+        <clipPath id="played">
+          <rect ref={veil} x="-20" y="0" width={width + 40} height={m.high} />
+        </clipPath>
+      </defs>
+      {m.now > 30 && <path className="to-come" d={`M${MAIN} 0V${m.now}`} />}
+      <rect x={MAIN - 1} y={m.now} width="2" height={m.high - m.now} fill="url(#trunk-end)" />
+      {m.strands.map((s) => {
+        const cls = `strand is-${s.line.state}${on ? (on === s.line.id ? ' on' : ' off') : ''}`,
+          paint = s.line.state === 'stopped' ? undefined : { stroke: `url(#tone-${s.line.id})` }
         return (
-          <i
-            key={l.id}
-            className={`strand is-${tone(l)}${t === null ? ' ahead' : ''}${l.id === own && begins ? ' begins' : ''}${l.id === own && ends ? ' ends' : ''}`}
-            style={{ left: x(at.get(l.id)!) }}
-          />
+          <g key={s.line.id} className={cls}>
+            {play?.id === s.line.id && <path className="under" d={s.d} />}
+            <path
+              data-strand={s.line.id}
+              className="way"
+              d={s.d}
+              style={paint}
+              clipPath={play?.id === s.line.id ? 'url(#played)' : undefined}
+            />
+            {s.line.now && <path className="light" d={s.d} pathLength={100} />}
+          </g>
         )
       })}
-      {(begins || ends) && (
-        <svg className={`bend is-${tone(mine!)}`} width={(count + 1) * WIDTH} height="40">
-          <path d={bend(begins)} />
-        </svg>
-      )}
-      {row && (
-        <span className="strand-node" style={{ left: x(ends || !mine ? 0 : lane) }}>
-          <Face who={row.who} />
-        </span>
-      )}
-      {!row && t === null && own !== NOW && (
-        <span className="strand-node" style={{ left: x(lane) }}>
-          <i className={`knot is-${mine ? tone(mine) : 'you'}`} />
-        </span>
-      )}
-    </span>
+      <g ref={head} className="playhead" style={{ display: play ? undefined : 'none' }}>
+        <circle r="9" />
+        <circle r="3.5" />
+      </g>
+    </svg>
   )
 }
-/** What everybody is doing on one product: what waits for the owner above the line of now, what happened below it. */
+
+/** What everybody did on one product, drawn as one map: what waits for the owner above the line of now, what happened below it, and beside it whatever is picked. */
 export function Live({ view }: { view: ProjectView }) {
   const p = view.project.id,
     {
@@ -114,146 +176,191 @@ export function Live({ view }: { view: ProjectView }) {
       `/projects/${p}/flow`,
       `${view.sessions.map((s) => s.status).join()}${view.attention.length}${view.releases.length}${view.changes.map((c) => c.status).join()}`,
     ),
-    [open, setOpen] = useState<string | null>(null),
-    [only, setOnly] = useState<string | null>(null)
-  const at = useMemo(() => (f ? lanes(f) : new Map<string, number>()), [f]),
-    count = Math.max(1, ...at.values()),
+    m = useMemo(() => (f ? flowmap(f) : null), [f]),
+    [pick, setPick] = useState<string | null>(null),
+    [hover, setHover] = useState<string | null>(null),
+    [play, setPlay] = useState<{
+      id: string
+      ms: number
+      /** Nobody asked for it, so the page stays where it is. */ still?: boolean
+    } | null>(null),
+    [reached, setReached] = useState<number | null>(null),
+    box = useRef<HTMLDivElement>(null),
     [, tick] = useState(0)
   useEffect(() => {
     const t = setInterval(() => tick((n) => n + 1), 30_000)
     return () => clearInterval(t)
   }, [])
-  if (!f) return error ? <Problem error={error} retry={reload} /> : <Loading label="Gathering what everybody did" />
-  const busy = f.lines.filter((l) => l.now),
-    rows = f.rows.filter((r) => !only || r.who.name === only || (only === 'agents' && r.who.kind === 'agent')),
-    line = (id: string | null) => f.lines.find((l) => l.id === id)
-  const settle = async (id: string, choice: string | null, text: string) => {
-    await post(`/projects/${p}/settle`, { id, choice, text })
-    setOpen(null)
-    await refresh()
-    reload()
-  }
+  // The newest piece of work is drawn once, quickly, when the page is opened.
+  const newest = m?.strands.findLast((s) => s.line.state === 'done')?.line.id
+  useEffect(() => {
+    setPick(null)
+    if (newest && !still() && !f?.waiting.length && !f?.lines.some((l) => l.now)) setPlay({ id: newest, ms: 1700, still: true })
+  }, [p, newest])
+  useEffect(() => {
+    const e = box.current,
+      hear = (x: Event) => setReached((x as CustomEvent<number>).detail)
+    e?.addEventListener('reached', hear)
+    return () => e?.removeEventListener('reached', hear)
+  }, [m])
+  if (!f || !m) return error ? <Problem error={error} retry={reload} /> : <Loading label="Gathering what everybody did" />
   if (!f.rows.length && !f.waiting.length)
     return (
       <Empty title="Nothing has happened yet">
         <p>What agents and people do on this product appears here as it happens.</p>
       </Empty>
     )
-  const people = ['You', ...f.people].filter((n) => f.rows.some((r) => r.who.name === n))
-  let last = ''
+  const settle = async (id: string, choice: string | null, text: string) => {
+    await post(`/projects/${p}/settle`, { id, choice, text })
+    setPick(null)
+    await refresh()
+    reload()
+  }
+  const busy = f.lines.filter((l) => l.now),
+    ask = f.waiting.find((w) => w.ask.id === pick) ?? (pick ? undefined : f.waiting[0]),
+    id = ask ? ask.line : (pick ?? busy[0]?.id ?? m.strands.at(-1)?.line.id ?? null),
+    strand = m.strands.find((s) => s.line.id === id),
+    on = play?.id ?? hover,
+    dim = (l: string | null) => (on && l !== on ? ' off' : ''),
+    many = m.strands.length > 1 && m.lanes > 1
+  const replay = (s: Strand) => {
+    setPick(s.line.id)
+    if (still()) return
+    box.current?.querySelector(`[data-row="${s.rows[0]}"]`)?.scrollIntoView({ block: 'center' })
+    setPlay({ id: s.line.id, ms: Math.min(14_000, 1200 + s.rows.length * 720) })
+  }
   return (
-    <div className="flowing" style={{ '--rails': `${(count + 1) * WIDTH}px` } as CSSProperties}>
-      <div className="live-head">
-        <h2>
-          {f.waiting.length
-            ? `${plural(f.waiting.length, 'thing')} ${f.waiting.length === 1 ? 'waits' : 'wait'} for you`
-            : 'Nothing waits for you'}
-        </h2>
-        <div className="segmented" role="group" aria-label="Whose work">
-          <button aria-pressed={!only} onClick={() => setOnly(null)}>
-            Everybody
-          </button>
-          <button aria-pressed={only === 'agents'} onClick={() => setOnly('agents')}>
-            Agents
-          </button>
-          {people.slice(0, 4).map((n) => (
-            <button key={n} aria-pressed={only === n} onClick={() => setOnly(n)}>
-              {n}
-            </button>
-          ))}
-        </div>
+    <div className="activity">
+      <div
+        className="flowing"
+        ref={box}
+        style={{ height: m.high, '--rails': `${laneX(m.lanes) + 24}px` } as CSSProperties}
+        onPointerLeave={() => setHover(null)}
+      >
+        <Lines
+          m={m}
+          on={on}
+          play={play}
+          done={() => {
+            setPlay(null)
+            setReached(null)
+          }}
+        />
+        <ol>
+          {m.places.map((x, k) => {
+            const at = { top: x.kind === 'day' ? x.y : x.y - 23, height: x.high }
+            if (x.kind === 'now')
+              return (
+                <li key="now" className={`now-line${busy.length ? ' busy' : ''}`} style={at}>
+                  <time>{minute(Date.now())}</time>
+                  <div>
+                    {busy.length ? (
+                      busy.map((l) => (
+                        <a key={l.id} href={href(p, 'operate', { session: l.now!.session })}>
+                          <Sign of={l.now!.role} />
+                          {l.now!.says}
+                        </a>
+                      ))
+                    ) : (
+                      <span>{f.waiting.length ? 'It goes on once you have decided' : 'All work is in the product'}</span>
+                    )}
+                  </div>
+                </li>
+              )
+            if (x.kind === 'day')
+              return (
+                <li key={`d${x.at}`} className="day-row" style={at}>
+                  {day(x.at)}
+                </li>
+              )
+            if (x.kind === 'wait') {
+              const w = f.waiting[x.index]!
+              return (
+                <li key={w.ask.id} className="wait-row" style={at}>
+                  <button aria-pressed={ask?.ask.id === w.ask.id} onClick={() => setPick(w.ask.id)}>
+                    <time>{waited(w.ask.since)}</time>
+                    <i className="wait-ring" style={{ left: MAIN }} />
+                    <span>
+                      <b>{w.ask.title}</b>
+                      <small>{w.ask.by}</small>
+                    </span>
+                    <em>{ask?.ask.id === w.ask.id ? 'Open' : 'Decide'}</em>
+                  </button>
+                </li>
+              )
+            }
+            const r = x.row,
+              s = m.strands.find((v) => v.line.id === r.line),
+              v = version(r),
+              left = s && !v ? laneX(s.lane) : MAIN,
+              before = m.places.slice(0, k).findLast((q) => q.kind === 'row'),
+              tag = many && s && r.kind !== 'asked' && (before?.kind !== 'row' || before.row.line !== r.line),
+              inner = (
+                <>
+                  <time dateTime={new Date(r.at).toISOString()}>{minute(r.at)}</time>
+                  <i className={`stop tone-${toneOf(r)}`} style={{ left }}>
+                    {v ? <b>{v}</b> : r.kind === 'back' ? <i /> : <Face who={r.who} />}
+                  </i>
+                  <span>
+                    <b>{r.what}</b>
+                    <small>
+                      {r.kind === 'released'
+                        ? 'Merged into the product'
+                        : r.kind === 'asked'
+                          ? `${named(r.who)} asked for it`
+                          : named(r.who)}
+                      {tag && <span className="live-tag">{s.line.title}</span>}
+                    </small>
+                  </span>
+                  <em>
+                    {r.kind === 'released' && s ? duration(s.line.from, r.at) : r.took ? duration(0, r.took) : r.commit ? 'Committed' : ''}
+                  </em>
+                </>
+              )
+            return (
+              <li
+                key={`${r.at} ${x.index}`}
+                data-row={x.index}
+                className={`row-of is-${r.kind}${dim(r.line)}`}
+                style={at}
+                onPointerEnter={() => setHover(null)}
+              >
+                {s ? (
+                  <button
+                    aria-pressed={id === r.line}
+                    onPointerEnter={() => many && setHover(r.line)}
+                    onClick={() => {
+                      setPlay(null)
+                      setPick(r.line)
+                    }}
+                  >
+                    {inner}
+                  </button>
+                ) : r.commit ? (
+                  <a href={href(p, 'code', { commit: r.commit })}>{inner}</a>
+                ) : (
+                  <a href={href(p, 'operate')}>{inner}</a>
+                )}
+              </li>
+            )
+          })}
+        </ol>
+        {f.more > 0 && <p className="muted live-more">{plural(f.more, 'older entry', 'older entries')} not shown</p>}
       </div>
-      <ul className="live-waiting">
-        {f.waiting.map(({ ask, line: l }) => (
-          <li key={ask.id} className={open === ask.id ? 'open' : undefined}>
-            <time>{clock(ask.since)}</time>
-            <Rails f={f} at={at} t={null} own={l} count={count} />
-            <div className="live-what">
-              <span className="live-row">
-                <span>
-                  <b>{ask.title}</b>
-                  <small>{ask.by}</small>
-                </span>
-                <button
-                  className={open === ask.id ? undefined : 'primary'}
-                  aria-expanded={open === ask.id}
-                  onClick={() => setOpen(open === ask.id ? null : ask.id)}
-                >
-                  {open === ask.id ? 'Close' : 'Decide'}
-                </button>
-              </span>
-              {open === ask.id && (
-                <div className="live-case">
-                  {ask.why && <p>{ask.why}</p>}
-                  {ask.points.length > 0 && (
-                    <ul>
-                      {ask.points.slice(0, 5).map((x) => (
-                        <li key={x}>{x}</li>
-                      ))}
-                    </ul>
-                  )}
-                  {ask.choices.length > 0 || ask.own ? <Answers ask={ask} settle={(c, t) => settle(ask.id, c, t)} /> : null}
-                  {ask.change && <a href={href(p, 'changes', { at: ask.change })}>Read the whole change</a>}
-                </div>
-              )}
-            </div>
-          </li>
-        ))}
-      </ul>
-      <div className="live-now">
-        <time>{clock(Date.now())}</time>
-        <Rails f={f} at={at} t={null} own={NOW} count={count} />
-        <span className="now-says">
-          {busy.length ? (
-            busy.map((l) => (
-              <a key={l.id} href={href(p, 'operate', { session: l.now!.session })}>
-                <Sign of={l.now!.role} />
-                <span>
-                  <b>{l.now!.says}</b>
-                  <small>{l.title}</small>
-                </span>
-              </a>
-            ))
-          ) : (
-            <span className="muted">Nobody is at work</span>
-          )}
-        </span>
-      </div>
-      <ol className="live-rows">
-        {rows.map((r, i) => {
-          const d = day(r.at),
-            fresh = d !== last
-          last = d
-          const l = line(r.line),
-            to = r.commit
-              ? href(p, 'code', { commit: r.commit })
-              : r.session
-                ? href(p, 'operate', { session: r.session })
-                : r.kind === 'released'
-                  ? href(p, 'operate')
-                  : r.line?.startsWith('change-')
-                    ? href(p, 'changes', { at: r.line })
-                    : null
-          return (
-            <li key={`${r.at} ${i}`} className={`is-${r.kind}`}>
-              <time dateTime={new Date(r.at).toISOString()}>
-                {fresh && <b>{d}</b>}
-                {clock(r.at)}
-              </time>
-              <Rails f={f} at={at} t={r.at} own={r.line} row={r} count={count} />
-              <div className="live-what">
-                {to ? <a href={to}>{r.what}</a> : <span>{r.what}</span>}
-                <small>
-                  {named(r.who)}
-                  {l && r.kind !== 'asked' && <span className="live-tag">{l.title}</span>}
-                </small>
-              </div>
-              <span className="live-kind">{KIND[r.kind]}</span>
-            </li>
-          )
-        })}
-      </ol>
-      {f.more > 0 && <p className="muted live-more">{plural(f.more, 'older entry', 'older entries')} not shown</p>}
+      <aside className="merge" key={ask?.ask.id ?? id ?? ''}>
+        {ask ? (
+          <Asked project={p} ask={ask.ask} settle={(c, t) => settle(ask.ask.id, c, t)} />
+        ) : strand ? (
+          <Work
+            view={view}
+            line={strand.line}
+            rows={strand.rows.map((i) => f.rows[i]!)}
+            reached={play?.id === strand.line.id && reached !== null ? strand.rows.indexOf(reached) : null}
+            playing={play?.id === strand.line.id}
+            replay={() => (play ? setPlay(null) : replay(strand))}
+          />
+        ) : null}
+      </aside>
     </div>
   )
 }

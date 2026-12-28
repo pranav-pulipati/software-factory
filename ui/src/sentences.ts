@@ -2,6 +2,16 @@ import type { FactoryEvent, ProjectView, Role, Run } from '../../src/kernel/type
 import { brief } from '../../src/kernel/text.ts'
 import { ROLE, plural, words } from './format.ts'
 
+/** Work that paused because there was no connection, and not because the plan ran out. */
+export const isLost = (reason: unknown): boolean => /^No connection/.test(String(reason ?? ''))
+/** What paused work waits for. */
+export const isLimit = (reason: unknown): boolean => /^Your limit/.test(String(reason ?? ''))
+export const waitsFor = (reason: unknown): string =>
+  isLost(reason)
+    ? 'No connection. It goes on by itself when it is back'
+    : isLimit(reason)
+      ? `${reason}. Raise it under Account to go on`
+      : 'Waiting for the model limit to reset'
 export interface Line {
   text: string
   tone: 'plain' | 'good' | 'bad' | 'owner'
@@ -87,6 +97,8 @@ export function sentence(e: FactoryEvent, names: Map<string, string>): Line | nu
       const n = Array.isArray(d['claims']) ? d['claims'].length : 0
       return line(`Proof expired for ${plural(n, 'requirement')}${str(d['reason']) ? ` (${str(d['reason'])})` : ''}.`, 'bad')
     }
+    case 'ask.settled':
+      return line(`${str(d['who'])} decided: ${str(d['title'])}`, 'owner')
     case 'run.queued':
       return null
     case 'run.running':
@@ -98,7 +110,9 @@ export function sentence(e: FactoryEvent, names: Map<string, string>): Line | nu
     case 'run.waiting':
       return line(`${work(d)} is waiting for you.`, 'owner')
     case 'run.parked':
-      return line(`${work(d)} is paused until the model limit resets.`)
+      return line(
+        `${work(d)} is paused until ${isLost(d['reason']) ? 'the connection is back' : isLimit(d['reason']) ? 'your spending limit allows more' : 'the model limit resets'}.`,
+      )
     case 'run.cancelled':
       return line('A run was cancelled.', 'owner')
     case 'run.retried':
@@ -148,6 +162,8 @@ export function sentence(e: FactoryEvent, names: Map<string, string>): Line | nu
       return line(`Your changes could not be taken in: ${str(d['error'])}`, 'bad')
     case 'change.sent':
       return line(`Delivered to your repository as the branch ${str(d['branch'])}.`, 'good')
+    case 'change.refreshed':
+      return line(`Brought the branch ${str(d['branch'])} up to date with yours, and tried it again.`, 'good')
     case 'agent.started':
       return null
     case 'lesson.candidate':
@@ -172,9 +188,9 @@ export function sentence(e: FactoryEvent, names: Map<string, string>): Line | nu
 
 /** What an agent is doing, for somebody who wants to know what and not how. Its own words when it said something lately. */
 export function doing(texts: string[]): string {
-  const said = texts.slice(-6).findLast((t) => !/^(Ran|Read|Searched|Wrote|Edited|Looked|Took|Tried) /.test(t)),
+  const said = texts.slice(-6).findLast((t) => !/^(Ran|Read|Searched|Wrote|Edited|Could not write|Looked|Took|Tried) /.test(t)),
     last = texts.at(-1) ?? ''
-  if (said) return plainText(said)
+  if (said) return /^Handed in/.test(said) ? 'Waiting for the tests and the reviewer' : plainText(said)
   if (/^(Took a screenshot|Looked at)/.test(last)) return 'Looking at how it turned out'
   if (/^(Read|Searched|Looked)/.test(last)) return 'Reading the code'
   if (/^(Wrote|Edited)/.test(last)) return 'Writing code'

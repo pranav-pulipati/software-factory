@@ -543,7 +543,7 @@ export class Checks extends Part {
     if (slow) await judge(await slow)
     return { passed, failures, failed }
   }
-  /** Judged by the owner's last commit: what Factory has added since is no evidence of what the owner meant. */
+  /** Judged by the owner's last commit: what Ptah has added since is no evidence of what the owner meant. */
   objectTool(p: string): Tool[] {
     const base = this.source(p)?.base
     if (!base) return []

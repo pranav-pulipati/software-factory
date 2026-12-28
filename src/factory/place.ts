@@ -17,6 +17,7 @@ export interface Issue {
   source: IssueData['source']
   step?: string
   /** The rule of the owner that it breaks. */ rule?: string
+  /** It came in with what was changed since the last look. */ brought?: boolean
 }
 export const blocking = (i: { severity: string }) => i.severity === 'critical' || i.severity === 'high'
 export const wellBuilt = (b: Build) =>
@@ -92,6 +93,11 @@ export class Place {
   }
   source(p: string) {
     return this.store.project(p)!.settings.source
+  }
+  /** What a commit is called. What answers the readers of a pull request begins with how it came about; the name it was given since says more. */
+  called(p: string, t: { id: string; title: string }) {
+    const change = this.store.node<{ onto?: object }>(p, t.id.split('.')[0]!)
+    return change?.data.onto ? change.title : t.title
   }
   /** Claims of a repository that no work here has to answer for: they did not hold when it arrived, or commits of others undid them. Once one holds again it counts like any other. */
   excused(p: string): Set<string> {

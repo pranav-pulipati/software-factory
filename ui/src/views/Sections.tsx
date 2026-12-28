@@ -5,6 +5,7 @@ export interface Section {
   id: string
   title: string
   /** What the page says at the top, when that is more than its name. */ heading?: string
+  /** What this is, for somebody who sees it for the first time. */ about?: string | undefined
   note?: string
   body: ReactNode
   /** Starts a new group in the list. */ apart?: boolean
@@ -89,6 +90,7 @@ export function Sections({
       <div className="sections" id="section" role="tabpanel" aria-labelledby={`t-${now.id}`} key={now.id}>
         <section>
           <h2 className={(now.heading ?? '').length > 70 ? 'long' : undefined}>{now.heading ?? now.title}</h2>
+          {now.about && <p className="section-about">{now.about}</p>}
           {now.body}
         </section>
       </div>

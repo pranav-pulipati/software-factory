@@ -21,11 +21,12 @@ const CATCHES: Partial<Record<Station['id'], Caught['by'][]>> = {
   try: ['check'],
   review: ['reader', 'security', 'design', 'scan'],
 }
+const named = (spec: string) => (spec.split(':').pop() ?? spec).split('@')[0]!
 const HARMS: Harm[] = ['access', 'stored', 'outside', 'relied', 'behaviour', 'looks'],
   GOES: Goes[] = ['always', 'proven', 'ask']
 
 /** How products are made here: where the owner is asked, which rules hold, and what each part has done so far. Counted over all products. */
-export function practice(d: Deps): Practice {
+export function practice(d: Deps & { workforce: Workforce }): Practice {
   const { store: s, factory } = d,
     projects = s.projects(),
     ways = s.setting<Ways>('ways', {}),
@@ -42,7 +43,7 @@ export function practice(d: Deps): Practice {
       took = mine.flatMap((x) => (x.ended ? [(x.ended - x.started) / 1000] : [])).sort((a, b) => a - b),
       models = new Map<string, number>()
     for (const x of mine) {
-      const m = (x.model.split(':').pop() ?? x.model).split('@')[0]!
+      const m = named(x.model)
       models.set(m, (models.get(m) ?? 0) + 1)
     }
     const releases = projects.reduce((n, p) => n + s.nodes(p.id, 'release').length, 0),
@@ -52,7 +53,10 @@ export function practice(d: Deps): Practice {
       times: id === 'release' ? releases : id === 'watch' ? tries : mine.length,
       seconds: Math.round(took[Math.floor(took.length / 2)] ?? 0),
       costUsd: mine.reduce((n, x) => n + x.c, 0),
-      models: [...models].sort((a, b) => b[1] - a[1]).map(([m]) => m),
+      // Who does it from now on comes first. Who did it most before is history.
+      models: [
+        ...new Set([...roles.map((r) => named(d.workforce.fits('', r).spec)), ...[...models].sort((a, b) => b[1] - a[1]).map(([m]) => m)]),
+      ],
       caught: caught.filter((x) => CATCHES[id]?.includes(x.c.by)).length,
       own: ways[id]?.at(-1)?.text || null,
     }

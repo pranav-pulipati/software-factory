@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, realpathSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import { REGISTRIES, startEgress } from './egress.ts'
@@ -179,11 +179,30 @@ export const limits = (o: Pick<SandboxOptions, 'memoryMb' | 'tasks'>) => [
   'CPUWeight=50',
 ]
 
+const LOOK = 1000,
+  /** Less than this part of a processor is what a program needs to wait. In microseconds for each millisecond. */ WORKING = 20
+/** What everything in the scope of a process has used of the processor so far, in microseconds. */
+function processorTime(pid: number): number | null {
+  try {
+    const at = /^0::(.+)$/m.exec(readFileSync(`/proc/${pid}/cgroup`, 'utf8'))![1]!
+    // Until it has moved into a scope of its own, this would be the count of the factory itself.
+    if (!/factory-x-[\w-]+\.scope$/.test(at)) return null
+    return Number(/^usage_usec (\d+)/m.exec(readFileSync(`/sys/fs/cgroup${at}/cpu.stat`, 'utf8'))![1])
+  } catch {
+    return null
+  }
+}
+
 /** Runs one command to completion. Output is capped, keeping the start and the end. */
 export async function exec(
   o: SandboxOptions,
   command: string[],
-  x: { timeoutMs?: number; signal?: AbortSignal; onOutput?: (s: string) => void } = {},
+  x: {
+    timeoutMs?: number
+    signal?: AbortSignal
+    onOutput?: (s: string) => void
+    /** Ends a command that has said nothing and used no processor for so long: it waits for what will not come. */ idleMs?: number
+  } = {},
 ): Promise<ExecResult> {
   mkdirSync(SOCKETS, { recursive: true, mode: 0o700 })
   if (o.cache) mkdirSync(o.cache, { recursive: true })
@@ -224,9 +243,13 @@ export async function exec(
       )
       let head = '',
         tail = '',
-        timedOut = false
+        timedOut = false,
+        hung = false,
+        moved = Date.now(),
+        used = 0
       const take = (b: Buffer) => {
         const t = b.toString()
+        moved = Date.now()
         x.onOutput?.(t)
         if (head.length < 12000) head += t
         else tail = (tail + t).slice(-24000)
@@ -239,17 +262,34 @@ export async function exec(
         timedOut = true
         kill()
       }, x.timeoutMs ?? 120000)
+      const watch = x.idleMs
+        ? setInterval(() => {
+            const now = child.pid ? processorTime(child.pid) : null
+            // Without a count nobody can say that it does nothing.
+            if (now === null || now - used > WORKING * LOOK) {
+              used = now ?? used
+              moved = Date.now()
+            } else if (Date.now() - moved >= x.idleMs!) {
+              hung = true
+              kill()
+            }
+            used = now ?? used
+          }, LOOK)
+        : undefined
       x.signal?.addEventListener('abort', kill, { once: true })
       if (x.signal?.aborted) kill()
       child.on('error', reject)
       child.on('close', (code) => {
         clearTimeout(timer)
+        clearInterval(watch)
         x.signal?.removeEventListener('abort', kill)
         if (x.signal?.aborted) return reject(x.signal.reason)
         let output = tail ? `${head}\n[... output trimmed ...]\n${tail}` : head
         if (timedOut) output += `\n[stopped after ${x.timeoutMs ?? 120000} ms]`
+        else if (hung)
+          output += `\n[stopped: for ${Math.round(x.idleMs! / 1000)} seconds it printed nothing and did nothing, so it was waiting for something that does not come. If one of your cases never ends, that is its result: give every case a time limit of its own and print it as "did not end".]`
         if (denied.size) output += `\n[network: blocked ${[...denied].join(', ')}]`
-        resolve({ code: timedOut ? 124 : (code ?? 137), output, timedOut, ms: Date.now() - started })
+        resolve({ code: timedOut || hung ? 124 : (code ?? 137), output, timedOut: timedOut || hung, ms: Date.now() - started })
       })
     })
   } finally {

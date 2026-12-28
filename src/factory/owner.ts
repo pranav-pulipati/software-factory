@@ -132,8 +132,7 @@ export class Owner extends Part {
       return { accepted: true, summary: '' }
     }
     if (!this.blueprint(p)) throw new Error('It ended without settling what the product promises')
-    if (!hand.accepted)
-      await repo.commit(ALL, `The first version\n\n${out.summary}\n\nTask: ${ALL}`, 'Factory builder <builder@factory.local>')
+    if (!hand.accepted) await repo.commit(ALL, `The first version\n\n${out.summary}\n\nTask: ${ALL}`, 'Ptah builder <builder@ptah.local>')
     return { accepted: hand.accepted, summary: out.summary as string }
   }
 }

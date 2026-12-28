@@ -1,18 +1,25 @@
+import type { ComponentProps, ReactNode } from 'react'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { api, post } from '../api.ts'
 import { refresh, useStore } from '../store.ts'
 import { VIEWS, go, href, HALLS } from '../router.ts'
 import { HALL, hallHref } from '../Top.tsx'
 import type { Route } from '../router.ts'
-import { called, words } from '../format.ts'
+import { called } from '../format.ts'
+import { LABEL, VIEW_SIGN } from '../places.ts'
+import { been } from '../steps.ts'
+import { finds } from '../matching.ts'
+import { Small } from './Home.tsx'
 import { ActionError, Icon, Mark, useAction, useLoad } from '../ui.tsx'
 import { brief } from '../../../src/kernel/text.ts'
 import type { ClaimState } from '../../../src/kernel/types.ts'
 import { Modal } from './Panel.tsx'
 import { designed } from './AtWork.tsx'
 
-const SIGN = { View: 'go', Action: 'act', File: 'file', Change: 'go' } as const,
+const SIGN = { Been: 'clock', View: 'go', Action: 'act', File: 'file', Change: 'change' } as const,
+  HALL_SIGN = { home: 'grid', inbox: 'inbox', agents: 'people', time: 'clock', how: 'flow' } as const,
   GROUP: Record<string, string> = {
+    Been: 'Where you were',
     View: 'Go to',
     Action: 'Do',
     Product: 'Products',
@@ -28,6 +35,8 @@ const PLACES = [
 ] as const
 interface Command {
   group: string
+  sign?: ComponentProps<typeof Icon>['name']
+  /** Which product it belongs to, said behind it. */ beside?: string | null
   label: string
   /** Found by these words too. */ also?: string
   state?: ClaimState
@@ -37,7 +46,21 @@ interface Command {
   run: () => unknown
 }
 
-export function Palette({ route, close, make }: { route: Route; close: () => void; make: () => void }) {
+/** A name with the letters that were typed. */
+function Lit({ name, at }: { name: string; at: number[] }): ReactNode {
+  if (!at.length) return name
+  const on = new Set(at),
+    out: { text: string; lit: boolean }[] = []
+  for (let i = 0; i < name.length; i++) {
+    const lit = on.has(i),
+      last = out.at(-1)
+    if (last && last.lit === lit) last.text += name[i]
+    else out.push({ text: name[i]!, lit })
+  }
+  return out.map((x, i) => (x.lit ? <mark key={i}>{x.text}</mark> : x.text))
+}
+
+export function Palette({ route, close, make, keys }: { route: Route; close: () => void; make: () => void; keys: () => void }) {
   const { state, view } = useStore()
   const [query, setQuery] = useState('')
   const [at, setAt] = useState(0)
@@ -52,10 +75,13 @@ export function Palette({ route, close, make }: { route: Route; close: () => voi
     return () => window.removeEventListener('hashchange', close)
   }, [close])
   const commands = useMemo<Command[]>(() => {
-    const out: Command[] = []
+    const out: Command[] = been()
+      .filter((b) => b.to !== location.hash)
+      .slice(0, 5)
+      .map((b) => ({ group: 'Been', label: b.label, beside: b.of, run: () => go(b.to) }))
     if (id) {
       VIEWS.filter((v) => (v !== 'design' || (view && designed(view))) && (v !== 'changes' || !!view?.changes.length)).forEach((v, i) =>
-        out.push({ group: 'View', label: words(v), also: 'go to', keys: String(i + 1), run: () => go(href(id, v)) }),
+        out.push({ group: 'View', label: LABEL[v], sign: VIEW_SIGN[v], also: 'go to', keys: String(i + 1), run: () => go(href(id, v)) }),
       )
       if (view) {
         const act = (label: string, fn: () => Promise<unknown>, sure?: string) =>
@@ -86,11 +112,13 @@ export function Palette({ route, close, make }: { route: Route; close: () => voi
         })
       }
     }
-    for (const h of HALLS)
+    for (const h of [...HALLS, 'account'] as const)
       if (id || h !== route.hall)
         out.push({
           group: 'View',
           label: HALL[h],
+          sign: h === 'account' ? 'gear' : HALL_SIGN[h],
+          ...(h === 'account' ? {} : { keys: h === 'home' ? 'P' : h[0]!.toUpperCase() }),
           also:
             h === 'inbox'
               ? 'decisions questions waiting'
@@ -98,10 +126,13 @@ export function Palette({ route, close, make }: { route: Route; close: () => voi
                 ? 'rules standards process settings policy'
                 : h === 'agents'
                   ? 'who works'
-                  : 'all home',
+                  : h === 'account'
+                    ? 'api key anthropic claude cost billing plan usage settings'
+                    : 'all home',
           run: () => go(hallHref(h)),
         })
-    out.push({ group: 'Action', label: 'Make a new product', run: make })
+    out.push({ group: 'Action', label: 'Make a new product', sign: 'plus', keys: 'N', run: make })
+    out.push({ group: 'Action', label: 'Keyboard shortcuts', also: 'help keys', keys: '?', run: keys })
     for (const c of state?.projects ?? [])
       if (c.project.id !== id && !c.project.archived)
         out.push({ group: 'Product', label: c.project.name, of: c.project.id, run: () => go(href(c.project.id)) })
@@ -129,8 +160,21 @@ export function Palette({ route, close, make }: { route: Route; close: () => voi
     return out
   }, [id, view, state, tree.data])
 
-  const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
-  const found = commands.filter((c) => terms.every((t) => `${c.group} ${c.label} ${c.also ?? ''}`.toLowerCase().includes(t))).slice(0, 60)
+  // By name first, then by what else it is known for. The groups stand in the order of their best find.
+  const found = useMemo(() => {
+    const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
+    if (!terms.length) return commands.filter((c) => !['Promise', 'File'].includes(c.group)).map((c) => ({ c, at: [] as number[] }))
+    const hits = commands
+      .filter((c) => c.group !== 'Been')
+      .flatMap((c) => {
+        const f = finds(query, c.label, `${c.group} ${c.group === 'Promise' ? 'requirement' : ''} ${c.also ?? ''}`)
+        return f ? [{ c, at: f.at, score: f.score - (c.group === 'File' ? 12 : 0) }] : []
+      })
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 50)
+    const order = [...new Set(hits.map((h) => h.c.group))]
+    return order.flatMap((g) => hits.filter((h) => h.c.group === g))
+  }, [commands, query])
   const sel = Math.min(at, Math.max(0, found.length - 1))
   const [asked, setAsked] = useState<string | null>(null)
   const run = async (c: Command | undefined) => {
@@ -149,7 +193,7 @@ export function Palette({ route, close, make }: { route: Route; close: () => voi
   useEffect(() => {
     if (waiting && !loading) {
       setWaiting(false)
-      void run(found[sel])
+      void run(found[sel]?.c)
     }
   }, [waiting, loading])
   useEffect(() => {
@@ -183,16 +227,16 @@ export function Palette({ route, close, make }: { route: Route; close: () => voi
           }
           if (e.key === 'Enter') {
             e.preventDefault()
-            if (found.length) void run(found[sel])
+            if (found.length) void run(found[sel]?.c)
             else if (loading) setWaiting(true)
           }
         }}
       />
       <ActionError error={error} />
       <ul id="palette-list" role="listbox" ref={list}>
-        {found.map((c, i) => (
+        {found.map(({ c, at }, i) => (
           <Fragment key={c.group + c.label + i}>
-            {found[i - 1]?.group !== c.group && (
+            {found[i - 1]?.c.group !== c.group && (
               <li role="presentation" className="palette-group">
                 {GROUP[c.group]}
               </li>
@@ -201,17 +245,32 @@ export function Palette({ route, close, make }: { route: Route; close: () => voi
               {c.state ? (
                 <Mark state={c.state} />
               ) : c.of ? (
-                <i className="pad some" aria-hidden="true" />
+                <Small card={state!.projects.find((x) => x.project.id === c.of)!} />
               ) : (
-                <Icon name={SIGN[c.group as keyof typeof SIGN]} />
+                <Icon name={c.sign ?? SIGN[c.group as keyof typeof SIGN]} />
               )}
-              <span>{asked === c.label && c.sure ? c.sure : c.label}</span>
+              <span>
+                {asked === c.label && c.sure ? c.sure : <Lit name={c.label} at={at} />}
+                {c.beside && <small>{c.beside}</small>}
+              </span>
               {c.keys && <kbd>{c.keys}</kbd>}
             </li>
           </Fragment>
         ))}
       </ul>
-      {!found.length && <p className="muted">{loading ? 'Loading files' : 'Nothing matches.'}</p>}
+      {!found.length && <p className="muted">{loading ? 'Loading files' : 'Nothing is called that. Try fewer letters.'}</p>}
+      <footer>
+        <span>
+          <kbd>↑</kbd>
+          <kbd>↓</kbd> choose
+        </span>
+        <span>
+          <kbd>↵</kbd> open
+        </span>
+        <span>
+          <kbd>?</kbd> all keys
+        </span>
+      </footer>
     </Modal>
   )
 }

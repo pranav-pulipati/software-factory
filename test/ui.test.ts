@@ -156,7 +156,7 @@ test('the whole journey through the real interface', { skip: !built && 'build th
   await shot('home-dark')
   // From everyone who works or worked, to one agent and what it did.
   await page.getByRole('link', { name: 'Agents' }).click()
-  await page.getByRole('heading', { name: 'Nobody is at work' }).waitFor()
+  await page.getByRole('heading', { name: 'Everything is done' }).waitFor()
   await page.getByRole('link', { name: /Say Count instead/ }).waitFor()
   await shot('agents')
   // What stands there is the latest work. An agent of earlier work is reached by its own address.

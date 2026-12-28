@@ -1,4 +1,4 @@
-/* Factory: tokens, type and shared controls. See ui/DESIGN.md. */
+/* Ptah: tokens, type and shared controls. See ui/DESIGN.md. */
 :root {
   /* Graphite glass, and colour that says something. Each kind of work has one, always with its sign and its name; blue is the owner: what waits for them, what they press, what they switched on. */
   --you: #0a84ff; --you-ink: #7cbcff; --plan: #9a7cf5; --shape: #e8488a; --make: #ea7a1c; --check: #1f9fc4;

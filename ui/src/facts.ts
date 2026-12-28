@@ -7,7 +7,7 @@ export interface Facts {
   cut?: true
 }
 
-const label = (k: string) => {
+export const label = (k: string) => {
   const t = k
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .replace(/[_-]+/g, ' ')
@@ -25,9 +25,9 @@ const moment = (k: string, v: unknown) => {
         : NaN
   return Number.isNaN(t) ? null : new Date(t).toLocaleString('en', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
 }
-const CUT = '\u2026cut'
+export const CUT = '\u2026cut'
 /** An answer whose end was not kept: everything up to its last whole value, with each list that was open marked, so that nobody counts it as complete. */
-function mend(text: string): unknown {
+export function mend(text: string): unknown {
   if (!/^\s*[{[]/.test(text)) return
   let open: string[] = [],
     quoted = false,

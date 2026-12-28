@@ -43,17 +43,17 @@ One run each, so none of this is settled. Outside checks were written by neither
 | How | Requirements | Outside checks | Time | Cost |
 |---|---|---|---|---|
 | Plain Opus | none written | 52 of 52 | 1,289 s | $5.81 |
-| Factory v4, planner and builders | all | not comparable | | $18.93 |
-| Factory v5 | all | 50 of 50 | 1,758 s | $11.74 |
-| Factory v7, two engineers | all | | | $18.15 |
-| Factory v8, one engineer | 24 of 24 | 49 of 50 | 1,362 s | $7.19 |
+| Ptah v4, planner and builders | all | not comparable | | $18.93 |
+| Ptah v5 | all | 50 of 50 | 1,758 s | $11.74 |
+| Ptah v7, two engineers | all | | | $18.15 |
+| Ptah v8, one engineer | 24 of 24 | 49 of 50 | 1,362 s | $7.19 |
 
 The one refusal in v8: a stranger who tries to add something is refused, with another status than the check expected. The rule for v4 and v5 had been that any refusal counts, so by that rule it would hold; it has not been run again.
 
 ### Fastify, changes its maintainers made (26 December)
 The code before the change, the same request for both sides, judged by the maintainers' own tests. A public project, so the model may know the change. One run each unless said.
 
-| Task | Plain Opus | Factory |
+| Task | Plain Opus | Ptah |
 |---|---|---|
 | 7155 | 10 of 10, 133 s and 167 s, $0.66 and $0.51 | 10 of 10, 197 s and 195 s, $0.68 and $1.60 |
 | 7132 | 28 of 28, 125 s, $0.84 | 28 of 28, 319 s, $2.11 |
@@ -63,30 +63,30 @@ The code before the change, the same request for both sides, judged by the maint
 
 The last three were run after the review was moved beside the engineer's own trying and the second review was gone, one after another with nothing else running. In 7121 two older tests of the project fail on both sides, and did before the change.
 
-Learning the repository came before, once: 707 s and $1.53, later 361 to 583 s and $1.04 to $1.52. In 7155 (the second run) and 7132 about 90 s and $0.87 went into a second review that an old fault caused; that is corrected, and not measured again. In 7132 Factory's reader found that media types with capitals or parameters would answer 500; plain Opus's change and the maintainers' own have that fault. It was found through our own review, which favours us.
+Learning the repository came before, once: 707 s and $1.53, later 361 to 583 s and $1.04 to $1.52. In 7155 (the second run) and 7132 about 90 s and $0.87 went into a second review that an old fault caused; that is corrected, and not measured again. In 7132 Ptah's reader found that media types with capitals or parameters would answer 500; plain Opus's change and the maintainers' own have that fault. It was found through our own review, which favours us.
 
 ### Eight changes in a row to one job queue (26 December)
-Plain Opus made all eight: 247 of 247 checks after the last, 302 to 679 s and $1.92 to $3.06 a step. Factory's series is not complete; the steps that count (3 and 2 of them, in two tries) broke nothing. Steps were void through a mistake in our set-up and through a usage limit. No advantage in quality is shown.
+Plain Opus made all eight: 247 of 247 checks after the last, 302 to 679 s and $1.92 to $3.06 a step. Ptah's series is not complete; the steps that count (3 and 2 of them, in two tries) broke nothing. Steps were void through a mistake in our set-up and through a usage limit. No advantage in quality is shown.
 
 ### Requests of one sentence to the household app (26 December)
-Expectations sealed before the first run, each judge before the results it judged. Written by whoever builds Factory. One run each.
+Expectations sealed before the first run, each judge before the results it judged. Written by whoever builds Ptah. One run each.
 
-| Request | Plain Opus | Factory |
+| Request | Plain Opus | Ptah |
 |---|---|---|
 | A flatmate without an account | 16 of 17, 274 s, $1.75 | 14 of 17, 369 s, $2.35 |
 | The same, after a change made because of it | | 16 of 17, 342 s, $2.49 |
 | A photo of the receipt | 12 of 12, 311 s, $2.12 | 12 of 12, 484 s, $2.90 |
 | Other money on holiday | 15 of 15, 299 s, $2.49 | 15 of 15, 499 s, $3.08 |
 
-How Factory weighs short requests was changed after the first and before the other two. In the third, plain Opus's version stands still for 1.4 s on one request of 60 KB with a long exchange rate, Factory's for 3 ms; we looked for it because our own reader had found the like in our own work.
+How Ptah weighs short requests was changed after the first and before the other two. In the third, plain Opus's version stands still for 1.4 s on one request of 60 KB with a long exchange rate, Ptah's for 3 ms; we looked for it because our own reader had found the like in our own work.
 
 ### Blind hunt for faults that nobody listed (26 December)
 One fresh session of Opus for each finished pair. It was not told who made which version, had to look as hard at both, and a fault counted only with a script that shows it; every script was run again by us on both versions and on the code before. Rules, prompt and program were sealed before the first hunt.
 
-| Pair | Only in plain Opus's | Only in Factory's | In both |
+| Pair | Only in plain Opus's | Only in Ptah's | In both |
 |---|---|---|---|
-| Flatmate, first Factory run | none | 1 high | 1 low |
-| Flatmate, second Factory run | none | 1 medium | 1 low |
+| Flatmate, first Ptah run | none | 1 high | 1 low |
+| Flatmate, second Ptah run | none | 1 medium | 1 low |
 | Receipt photo | none | 1 medium | none |
 | Holiday money | 1 low | 1 medium | none |
 | Fastify 7155 | none | none | none |
@@ -95,21 +95,21 @@ One fresh session of Opus for each finished pair. It was not told who made which
 | Fastify 7121 | 1 low | none | none |
 | Fastify 7389 | none | 1 medium | none |
 
-Over the eight pairs with the later flatmate run: 6 faults only in plain Opus's versions (2 medium, 4 low), 5 only in Factory's (4 medium, 1 low), 4 in both. **Factory does not ship fewer faults than plain Opus.** On Fastify it does better (5 against 2), on the short requests to the app worse (1 against 3). Limits: one hunt a pair, all three are the same model, and severity is the hunter's word.
+Over the eight pairs with the later flatmate run: 6 faults only in plain Opus's versions (2 medium, 4 low), 5 only in Ptah's (4 medium, 1 low), 4 in both. **Ptah does not ship fewer faults than plain Opus.** On Fastify it does better (5 against 2), on the short requests to the app worse (1 against 3). Limits: one hunt a pair, all three are the same model, and severity is the hunter's word.
 
 ### Three new one-sentence requests, after ADR-0031 (26 December): lost
-Sealed before any run (`vague/ROUND2.md`), one run a side, Factory at `fa9f7d5`, judged only by the blind hunt with its rules unchanged.
+Sealed before any run (`vague/ROUND2.md`), one run a side, Ptah at `fa9f7d5`, judged only by the blind hunt with its rules unchanged.
 
-| Request | Plain Opus | Factory | Only in plain Opus's | Only in Factory's | In both |
+| Request | Plain Opus | Ptah | Only in plain Opus's | Only in Ptah's | In both |
 |---|---|---|---|---|---|
 | Remind me to settle up | 144 s, $1.10 | 437 s, $2.62 | 2 low | 1 medium, 1 low | none |
 | A couple sharing one wallet | 443 s, $2.86 | 482 s, $3.35 | 1 medium, 1 low | 1 high | 1 low |
 | Rent when somebody moves | 374 s, $2.64 | 836 s, $5.26 | 1 high, 1 medium, 1 low | 1 high, 1 medium, 2 low | 1 medium |
 | Together | 961 s, $6.60 | 1,755 s, $11.23 | 7 (1 high, 2 medium) | 7 (2 high, 2 medium) | 2 |
 
-**Factory took 83% longer, cost 70% more, and had as many faults of its own as plain Opus.** Its engineer called `settle` after 142, 144 and 321 seconds, nearly all of it thinking. On the rent request that was past the limit of three minutes, so the promises were made from the request alone after all. In the shared wallet the high fault was settled by the engineer itself: a wallet counts at once, without the other person agreeing. Limits: one run a side, one hunt a pair, one model for all; and Factory without the step was not run on these requests, so what the step alone costs is not known from this table.
+**Ptah took 83% longer, cost 70% more, and had as many faults of its own as plain Opus.** Its engineer called `settle` after 142, 144 and 321 seconds, nearly all of it thinking. On the rent request that was past the limit of three minutes, so the promises were made from the request alone after all. In the shared wallet the high fault was settled by the engineer itself: a wallet counts at once, without the other person agreeing. Limits: one run a side, one hunt a pair, one model for all; and Ptah without the step was not run on these requests, so what the step alone costs is not known from this table.
 
-The reminder request was run once more on `add63f1`, which lacks the step: 539 s, $3.71. **So the step is not what made Factory slow there**; its engineer alone took 426 s. One run each, so the difference between the two versions of Factory may be chance.
+The reminder request was run once more on `add63f1`, which lacks the step: 539 s, $3.71. **So the step is not what made Ptah slow there**; its engineer alone took 426 s. One run each, so the difference between the two versions of Ptah may be chance.
 
 ### Finding a better way for short requests (26 December)
 Six ways were tried on the same three requests, one run each, judged by the same blind hunt. The requests were known by then, so this chose a direction and proves nothing. Plain Opus is one set of versions throughout; the hunts found between 5 and 7 faults of its own in them, which shows how far one hunt can be off.
@@ -126,9 +126,9 @@ Six ways were tried on the same three requests, one run each, judged by the same
 One more was stopped before it gave a result. In the last way the rent request (827 s, 6 of the 9) ran into a limit: the promises were guessed from the bare request because the engineer settled after 219 s and the wait ended at 180. The limit is 480 s since, and that request has not been run again.
 
 ### Four requests nobody here had seen (26 December): fewer faults, too dear
-Sealed before any run (`vague/UNSEEN.md`): 16 requests written by Sonnet from the README of the app, four drawn by hash. Factory at `abb2110` with little advice and the engineer attacking its own work. The rule: no more faults of its own than plain Opus, and at most 15% dearer.
+Sealed before any run (`vague/UNSEEN.md`): 16 requests written by Sonnet from the README of the app, four drawn by hash. Ptah at `abb2110` with little advice and the engineer attacking its own work. The rule: no more faults of its own than plain Opus, and at most 15% dearer.
 
-| Request | Plain Opus | Factory | Only in plain Opus's | Only in Factory's | In both |
+| Request | Plain Opus | Ptah | Only in plain Opus's | Only in Ptah's | In both |
 |---|---|---|---|---|---|
 | A dark version | 121 s, $1.07 | 264 s, $1.51 | 1 medium | none | none |
 | Warn about unusual bills | 184 s, $1.52 | 332 s, $1.84 | 3 medium, 2 low | none | 1 medium, 2 low |
@@ -136,49 +136,49 @@ Sealed before any run (`vague/UNSEEN.md`): 16 requests written by Sonnet from th
 | Together | 470 s, $4.15 | 921 s, $5.58 | 7 (5 medium) | 2 (0 medium) | 3 |
 | "Can I tell it when I'm not home?" | 26 s, $0.48, only answered | 408 s, $2.44 | not built | 1 medium, 1 low | |
 
-**Won on faults, lost on cost: 34% dearer and 96% longer on the three that both built.** The fourth is no fair pair: plain Opus took it for a question, answered it well and offered to build it. Asked again with a clear yes, outside the sealed test, it took 398 s and $2.65. Factory's time holds the independent checks and the release. Limits: one run a side, one hunt a pair, one app, one model for all.
+**Won on faults, lost on cost: 34% dearer and 96% longer on the three that both built.** The fourth is no fair pair: plain Opus took it for a question, answered it well and offered to build it. Asked again with a clear yes, outside the sealed test, it took 398 s and $2.65. Ptah's time holds the independent checks and the release. Limits: one run a side, one hunt a pair, one app, one model for all.
 
-That second try was hunted too: Factory's version had no fault of its own, plain Opus's 1 low, both 1 medium and 1 low; 408 s and $2.44 against 398 s and $2.65.
+That second try was hunted too: Ptah's version had no fault of its own, plain Opus's 1 low, both 1 medium and 1 low; 408 s and $2.44 against 398 s and $2.65.
 
-**The cost of plain Claude Code is overstated in every comparison above for whoever pays by API key** (found 27 December). On a subscription it keeps what it reads for an hour, which list prices put at $8 per million tokens for Opus 5.6; with an API key it keeps it for five minutes, at $5. Factory always asks for five minutes. All runs were made on a subscription. At the five-minute rate, plain Opus's six finished unseen runs (7, 8, 10, 11, 12, 14) cost $8.09 and not $10.35. Factory's cost $15.01: 85% more, and not 45%. The setting `promptCacheTtl` gives a subscriber the same rate. From here on both figures are given.
+**The cost of plain Claude Code is overstated in every comparison above for whoever pays by API key** (found 27 December). On a subscription it keeps what it reads for an hour, which list prices put at $8 per million tokens for Opus 5.6; with an API key it keeps it for five minutes, at $5. Ptah always asks for five minutes. All runs were made on a subscription. At the five-minute rate, plain Opus's six finished unseen runs (7, 8, 10, 11, 12, 14) cost $8.09 and not $10.35. Ptah's cost $15.01: 85% more, and not 45%. The setting `promptCacheTtl` gives a subscriber the same rate. From here on both figures are given.
 
 ### The next four, with an independent reader again (27 December, `11264c4`)
-Same rules, written beforehand (`vague/UNSEEN2.md`): using it away from home, larger writing, bank details, a spreadsheet of the year. Factory 1,783 s and $11.75, plain Opus 1,201 s and $8.95 ($7.05 at the rate of an API key). Faults of its own: Factory 1 high and 2 low, plain Opus 5 medium and 2 low. **Not won**: 31% dearer where 15% was allowed, and the only high fault is Factory's (away from home it works only after a certificate is installed on each phone, which the home page does not say). One plain run was cut off by a usage limit and two hunts broke off; they were done again from the start, and the first attempts are kept.
+Same rules, written beforehand (`vague/UNSEEN2.md`): using it away from home, larger writing, bank details, a spreadsheet of the year. Ptah 1,783 s and $11.75, plain Opus 1,201 s and $8.95 ($7.05 at the rate of an API key). Faults of its own: Ptah 1 high and 2 low, plain Opus 5 medium and 2 low. **Not won**: 31% dearer where 15% was allowed, and the only high fault is Ptah's (away from home it works only after a certificate is installed on each phone, which the home page does not say). One plain run was cut off by a usage limit and two hunts broke off; they were done again from the start, and the first attempts are kept.
 
 ### An engineer that builds only what the request would fail without: rejected (27 December)
-Three known requests (7, 10, 14) at `060a96c` with `FACTORY_SHORT=small`: 538 s and $3.84, against 853 s and $5.56 for the way that is live and 438 s and $3.46 for plain Opus. By the rule written beforehand it fails: its hunts found 2 low faults of its own and none of plain Opus's. The same plain Opus code had shown faults to an earlier hunt, so one hunt sees only part. `hunt/pool.mjs` therefore tries every fault that any hunt proved on every version. Of seven: plain Opus has 3 medium and 1 low, the live way 3 low, the leaner one 3 medium and 3 low, with two scripts that could not run on it. What it saved was what made Factory better. The four requests sealed for it (`UNSEEN3.md`) were not run.
+Three known requests (7, 10, 14) at `060a96c` with `FACTORY_SHORT=small`: 538 s and $3.84, against 853 s and $5.56 for the way that is live and 438 s and $3.46 for plain Opus. By the rule written beforehand it fails: its hunts found 2 low faults of its own and none of plain Opus's. The same plain Opus code had shown faults to an earlier hunt, so one hunt sees only part. `hunt/pool.mjs` therefore tries every fault that any hunt proved on every version. Of seven: plain Opus has 3 medium and 1 low, the live way 3 low, the leaner one 3 medium and 3 low, with two scripts that could not run on it. What it saved was what made Ptah better. The four requests sealed for it (`UNSEEN3.md`) were not run.
 
 ### Generous with the need, sparing with the code: no gain (27 December)
 The same three known requests at `99dab68` with `FACTORY_SHORT=need`. Dark version 263 s and $1.75, comments 326 s and $2.16, against 264 s and $1.51, and 325 s and $2.23 for the live way: no saving. The spreadsheet was given up after 861 s and $3.23. Its promises contradicted themselves about usernames, a referee had ruled, and the reader, who was not told, asked for the opposite until the four tries were used up. A reader is told of every ruling since (`test/senior.test.ts`). The way stays off.
 
 ### The last four of the draw, two hunts a pair: won on quality, lost on cost (27 December, `7fcb08b`)
-Rules written beforehand (`vague/UNSEEN4.md`): paying in francs, finding old expenses, where the money goes, a nudge on the phone. Every fault either hunt proved was tried on both versions. Faults of its own: **Factory 2 low, plain Opus 3 medium and 6 low**; both share 2 low. Factory 1,311 s and $9.54, plain Opus 1,002 s and $7.40 ($5.92 at the rate of an API key): 29% dearer (61%), where 15% was allowed, and 31% slower.
+Rules written beforehand (`vague/UNSEEN4.md`): paying in francs, finding old expenses, where the money goes, a nudge on the phone. Every fault either hunt proved was tried on both versions. Faults of its own: **Ptah 2 low, plain Opus 3 medium and 6 low**; both share 2 low. Ptah 1,311 s and $9.54, plain Opus 1,002 s and $7.40 ($5.92 at the rate of an API key): 29% dearer (61%), where 15% was allowed, and 31% slower.
 
-**All twelve requests of the draw together**, request 9 with plain Opus's second try: faults of its own, Factory 1 high and 6 low, plain Opus 13 medium and 11 low. Factory 4,423 s and $29.31, plain Opus 3,071 s and $23.15: 27% dearer, 44% slower. What this does not show: it is one app, one run a side; the hunters are the same model as both builders; the first four were built without an independent reader and hunted once, as were the second four; and the makers of Factory set up the test.
+**All twelve requests of the draw together**, request 9 with plain Opus's second try: faults of its own, Ptah 1 high and 6 low, plain Opus 13 medium and 11 low. Ptah 4,423 s and $29.31, plain Opus 3,071 s and $23.15: 27% dearer, 44% slower. What this does not show: it is one app, one run a side; the hunters are the same model as both builders; the first four were built without an independent reader and hunted once, as were the second four; and the makers of Ptah set up the test.
 
 ### Hono, four fixes its maintainers made, two rounds of three (27 December, `0d99d66`): as correct, slower and dearer
 Plan, requests and judge were sealed before any run (`factory-comparison/real2`). The judge is the whole suite, about 5,000 tests, and the maintainers' tests for each fix. **No run of either side failed any.**
 
-| | Factory | Plain Opus | Plain, at the API rate |
+| | Ptah | Plain Opus | Plain, at the API rate |
 |---|---|---|---|
 | Round 1 | 1,521 s, $7.40 | 1,725 s, $7.57 | $6.11 |
 | Round 2 | 2,173 s, $8.71 | 1,574 s, $6.47 | $5.34 |
 | Both | 3,694 s, $16.11 | 3,299 s, $14.05 | $11.45 |
 
-**Factory took 12% more time and cost 15% more, 41% more at the API rate.** The first round alone had looked level; the second was clearly worse. Taking a repository in is apart: 537 to 824 s and $1.39 to $1.53, once. A few short tests of ours ran beside round 2 and may have disturbed its times a little.
+**Ptah took 12% more time and cost 15% more, 41% more at the API rate.** The first round alone had looked level; the second was clearly worse. Taking a repository in is apart: 537 to 824 s and $1.39 to $1.53, once. A few short tests of ours ran beside round 2 and may have disturbed its times a little.
 
-The plan asked for three rounds. The third was not run on this version, because the records of the first two showed a fault that made Factory slower: the plain side had the packages in place, and Factory installed them again two to five times for each change, 24 to 29 s each time. It did not reuse packages in any repository of several packages, or where pnpm runs through npx. Since `1118828` it does (28.6 s became 1.1 s, Hono's own tests passing both times). What that does to a whole change is not measured yet.
+The plan asked for three rounds. The third was not run on this version, because the records of the first two showed a fault that made Ptah slower: the plain side had the packages in place, and Ptah installed them again two to five times for each change, 24 to 29 s each time. It did not reuse packages in any repository of several packages, or where pnpm runs through npx. Since `1118828` it does (28.6 s became 1.1 s, Hono's own tests passing both times). What that does to a whole change is not measured yet.
 
-**What the tests do not see.** Every fault that Factory's own reader had found in these runs was tried afterwards on all finished versions and on the maintainers' solution (`real2/replay`). The cases come from Factory's side, so they lean its way, and count as examples and not as a score.
-- *Signals* (346281e8, one user's data shown to another): in a module that is first loaded during a render, both plain versions and the maintainers' own fix still show the value of one request to the next. Neither Factory version does. One Factory version still shows it to a request that runs at the same moment, as do both plain ones, and in runtimes without AsyncLocalStorage it loses a value inside Suspense, which the plain ones do not.
-- *Routers* (009db6b3): no lead for Factory. Asked through an app whether a guard can be passed by, both Factory versions and one plain version have such paths; the other plain version has none in these cases. Factory's second version and the first plain one each brought in the same new one, a guard on a path with literal braces, and Factory's reader did not see it.
+**What the tests do not see.** Every fault that Ptah's own reader had found in these runs was tried afterwards on all finished versions and on the maintainers' solution (`real2/replay`). The cases come from Ptah's side, so they lean its way, and count as examples and not as a score.
+- *Signals* (346281e8, one user's data shown to another): in a module that is first loaded during a render, both plain versions and the maintainers' own fix still show the value of one request to the next. Neither Ptah version does. One Ptah version still shows it to a request that runs at the same moment, as do both plain ones, and in runtimes without AsyncLocalStorage it loses a value inside Suspense, which the plain ones do not.
+- *Routers* (009db6b3): no lead for Ptah. Asked through an app whether a guard can be passed by, both Ptah versions and one plain version have such paths; the other plain version has none in these cases. Ptah's second version and the first plain one each brought in the same new one, a guard on a path with literal braces, and Ptah's reader did not see it.
 
 The version before (`7fcb08b`) could not do it reliably: of three intakes one succeeded, one failed and one was stopped, because Hono pins a pnpm that the sandbox could not fetch. Fixed before the first trial and recorded in `AMENDED.md`.
 
 ### Hono, ten changes its maintainers made (26 and 27 December)
-The code before each change, the same request for both sides, judged by the maintainers' own tests, which neither side saw. Four changes with two runs a side (real2), six with one, on one repository that Factory had taken in and kept (real3). API prices.
+The code before each change, the same request for both sides, judged by the maintainers' own tests, which neither side saw. Four changes with two runs a side (real2), six with one, on one repository that Ptah had taken in and kept (real3). API prices.
 
-| Change | Factory | Plain Opus |
+| Change | Ptah | Plain Opus |
 |---|---|---|
 | real2, four changes, two runs each | no test failed, 3,694 s, $16.11 | no test failed, 3,299 s, $14.05 |
 | 6cbe361b | no test failed, 527 s, $2.53 | no test failed, 456 s, $1.82 |
@@ -188,28 +188,83 @@ The code before each change, the same request for both sides, judged by the main
 | 466f7795 | **first run gave up**, 1,161 s, $4.09; repeated on a corrected version: no test failed, 1,095 s, $2.63 | no test failed, 504 s, $1.91 |
 | 0ce87717 | **first run gave up**, 2,406 s, $5.32; repeated on a corrected version: 5 tests failed, $2.21, time not valid (the computer slept) | the same 5 tests failed, 306 s, $1.20 |
 
-Taking the repository in cost $1.22 and 354 s more, once. **On changes like these plain Opus is faster and cheaper, and Factory is no more correct.** Known distortions: resetting the checkout between changes undid Factory's earlier work in 0d43a747 and fb48e2b2, which it then partly did again, and small jobs ran at the same time.
+Taking the repository in cost $1.22 and 354 s more, once. **On changes like these plain Opus is faster and cheaper, and Ptah is no more correct.** Known distortions: resetting the checkout between changes undid Ptah's earlier work in 0d43a747 and fb48e2b2, which it then partly did again, and small jobs ran at the same time.
 
 **Hidden faults (hunt3).** The plan was sealed before any hunt. For eight of the ten changes, in an order fixed beforehand, one fresh Opus session got the request, the code before and every finished version under neutral names, and had to show each fault with a script, which we ran again on all versions. Two changes (d07b2c12, 24f5adac) were not hunted, for want of usage. Faults per side, as means over its versions, added up:
 
 | | high | medium | low | of these, had worked before |
 |---|---|---|---|---|
-| Factory | 1.5 | 5 | 9 | 1 high, 2.5 medium, 3 low |
+| Ptah | 1.5 | 5 | 9 | 1 high, 2.5 medium, 3 low |
 | Plain Opus | 0 | 4.5 | 7 | 0 high, 0.5 medium, 1 low |
 | The maintainers' own change | 5 | 19 | 19 | 0 high, 7 medium, 5 low |
 
-**A loss for Factory**, and the opposite of what twelve short requests to a household app had shown (one high and six low against thirteen medium and eleven low). The hunter is the same model as the builders, there was one hunt a change, and the numbers are small. ADR-0035 is the answer to it, measured below.
+**A loss for Ptah**, and the opposite of what twelve short requests to a household app had shown (one high and six low against thirteen medium and eleven low). The hunter is the same model as the builders, there was one hunt a change, and the numbers are small. ADR-0035 is the answer to it, measured below.
 
 ### Does running the old version beside the new one help? (28 December)
 Both plans were sealed before the first run.
 
-**On two changes that were left over from hunt3** (d07b2c12, 24f5adac), made once more with the new reader and hunted blind: **no gain seen**. No version of either side had broken anything that worked before, so there was nothing to catch. Factory with the new reader had 1 medium fault over both, Factory before it 0.5 low on average, plain Opus 0.5 low on average, the maintainers 1 high, 2 medium and 5 low. The two cost $2.61 and $1.34 (499 s and 260 s), against $1.14 and $1.03 on average before (273 s and 200 s); $1.04 of the first went to a security reader and a referee that the earlier runs may not have needed.
+**On two changes that were left over from hunt3** (d07b2c12, 24f5adac), made once more with the new reader and hunted blind: **no gain seen**. No version of either side had broken anything that worked before, so there was nothing to catch. Ptah with the new reader had 1 medium fault over both, Ptah before it 0.5 low on average, plain Opus 0.5 low on average, the maintainers 1 high, 2 medium and 5 low. The two cost $2.61 and $1.34 (499 s and 260 s), against $1.14 and $1.03 on average before (273 s and 200 s); $1.04 of the first went to a security reader and a referee that the earlier runs may not have needed.
 
-**On the seven versions in which Factory had broken something that worked** (ten places, each with a script that shows it), read once by each reader:
+**On the seven versions in which Ptah had broken something that worked** (ten places, each with a script that shows it), read once by each reader:
 
 | | found, of ten | of the 1 high and 4 medium | of the 5 low | cost, all seven | mean time |
 |---|---|---|---|---|---|
 | Reads only (before) | 0 | 0 | 0 | $3.38 | 79 s |
 | Runs old beside new (ADR-0035) | **6** | **4** | 2 | $5.31 | 183 s |
 
-What this does not show: these versions are in the test because the old reader had missed the faults once, which favours the new one. Its author knew the faults, though its instructions name none. The findings were matched by the maker of Factory with the names covered, but the new reader's style gives it away. Both readers also reported two deleted `.gitkeep` files, which the set-up of the test had caused; they are left out. A finding goes back to the engineer; whether the corrected change then has fewer faults than plain Opus's is not measured.
+What this does not show: these versions are in the test because the old reader had missed the faults once, which favours the new one. Its author knew the faults, though its instructions name none. The findings were matched by the maker of Ptah with the names covered, but the new reader's style gives it away. Both readers also reported two deleted `.gitkeep` files, which the set-up of the test had caused; they are left out. A finding goes back to the engineer; whether the corrected change then has fewer faults than plain Opus's is not measured.
+
+**Two of those changes made again** (346281e8, 009db6b3, one run each on 90bb068, plan sealed), and hunted blind over all versions. All tests of the maintainers pass. Faults over both changes, as means per version:
+
+| | high | medium | low | of these, had worked before | cost |
+|---|---|---|---|---|---|
+| Ptah with that reader | 1 | 3 | 2 | 3 medium | $10.17 |
+| Ptah before it | 0.5 | 5.5 | 2.5 | 3 medium, 0.5 low | $5.88 |
+| Plain Opus | 0.5 | 4.5 | 3.5 | 1.5 medium, 0.5 low | $5.05 |
+
+Fewer faults than plain Opus in all, more that had worked before, and twice the price. The records showed why: the reader had found three such breaks on a later look, and a finding of medium severity then went back only from the first look. That was corrected (006d6d1).
+
+### A second repository: Fastify, three fixes nobody here had seen (28 December)
+Plan sealed first: three `fix` commits since June, drawn in a fixed order (one passed over because its tests call internal functions), one run a side, the maintainers' tests, the whole suite, and one blind hunt a fix. Ptah at 006d6d1, plain Claude Code with Opus 5.6.
+
+| Fix | Ptah | Plain Opus | Maintainers' tests | Faults found, Ptah | Faults found, plain Opus |
+|---|---|---|---|---|---|
+| cc8d9a3c | 157 s, $1.17 | 64 s, $0.45 | both pass all | none | none |
+| 2bf4265b | 913 s, $2.58 | 295 s, $1.26 | both pass all | 1 low | 1 low, which worked before |
+| 7299a57d | 507 s, $1.74 | 145 s, $0.73 | both pass all | 2 low | 3 low, one of which worked before |
+| **Together** | **1,577 s, $5.49** | **504 s, $2.43** | equal | **3 low, none that worked before** | **4 low, 2 that worked before** |
+
+The maintainers' own versions had 2 high, 2 medium and 3 low. All first runs finished. By the rule set beforehand (no more failed tests, no more high faults, fewer faults in all and among those that had worked before) **Ptah did better, by a small margin**: one low fault in all and two breaks. It took **3.1 times as long and cost 2.3 times as much**, and taking the repository in cost $3.57 and 1,080 s more, since each fix began from its own state. Three fixes with one run a side show a direction and prove nothing. The hunter is the same model as the builders, and the makers of Ptah wrote the requests.
+
+**The same three fixes again, Ptah's side only (28 December).** The reader's hanging scripts were cut short, what it saw go wrong now goes back up to three times, and a lost connection no longer ends work. The fixes were no longer unseen, so this measures time and cost and is no new comparison of quality.
+
+| Fix | First round | Second | Third | Plain Opus, first round |
+|---|---|---|---|---|
+| cc8d9a3c | 157 s, $1.17 | 94 s, $0.91 | | 64 s, $0.45 |
+| 2bf4265b | 913 s, $2.58 | **lost**, the network was gone; $1.99 spent | 664 s, $2.83 | 295 s, $1.26 |
+| 7299a57d | 507 s, $1.74 | **lost**, for the same reason | 898 s, $2.72 | 145 s, $0.73 |
+
+**Together it did not get faster or cheaper**: 1,656 s and $6.46 with the two lost runs left out, against 1,577 s and $5.49 before, and 504 s and $2.43 for plain Opus. The time saved on hanging scripts went into more rounds of correction. In the last fix three corrections in a row each broke another rare case. Since then a finding that comes after the hand-in goes back at once, the reader has to account for every difference it printed on its first look, and a correction that breaks something sends its maker back to a smaller way instead of another patch. What that does is not measured yet.
+
+**A fourth round (28 December, 4efb17c).** The reader's cases stay, and whoever corrects the work can run them before handing in again. One run each, the same rules as before.
+
+| Fix | Third | Fourth | Looks of the reader, third and fourth | Plain Opus, first round |
+|---|---|---|---|---|
+| 2bf4265b | 664 s, $2.83 | 590 s, $3.31 | 4 and 4 | 295 s, $1.26 |
+| 7299a57d | 898 s, $2.72 | 675 s, $2.21 | 4 and 2 | 145 s, $0.73 |
+| **Both** | **1,562 s, $5.54** | **1,265 s, $5.52** | 8 and 6 | **440 s, $1.98** |
+
+Both pass all of the maintainers' tests (8 and 19), and the two failures in Fastify's own suite are the ones of the original. **A fifth less time, and no less money.** Against plain Opus it is still 2.9 times the time and 2.8 times the money. In 2bf4265b two readers read the whole change beside each other, because tests that passed after a hand-in was sent back began an early look while the look at that hand-in still went on. That cost about $0.61 and is corrected since (`test/one-reader.test.ts`); what it saves is not measured yet. With one run each, chance may be a good part of any difference here.
+
+**What the rounds were for.** The faults that the reader reported in 2bf4265b, with an ordinary reply and a good trailer beside them, replayed on all four versions with one script (`real4/reviewers-cases.mjs`, a reply of 1 MiB over HTTP/2):
+
+| After `reply.send(big)` the handler also | Before | The maintainers' fix | Plain Opus | Ptah |
+|---|---|---|---|---|
+| nothing | whole | whole | whole | whole |
+| ends the raw response | whole | **64 KiB of 1 MiB** | **64 KiB of 1 MiB** | whole |
+| ends the raw stream | whole | **64 KiB of 1 MiB** | **64 KiB of 1 MiB** | whole |
+| closes the raw stream | whole | **64 KiB, and the server cannot close any more** | **64 KiB, and the server cannot close any more** | whole |
+| set a trailer | process error | process error | whole | whole |
+| set one bad and one good trailer | process error | process error | whole | whole |
+
+So three things that worked before are broken in plain Opus's fix and in the one that was released, and not in Ptah's. These cases were picked by Ptah's own reader, so they show what its rounds bought here and are no measure of who makes fewer faults in general. No test of either suite finds them.

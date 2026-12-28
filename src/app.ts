@@ -35,8 +35,9 @@ export async function createApp(home = HOME, providers?: Provider[], signInEvery
     engine = new Engine(store),
     broker = new Broker()
   await broker.listen()
-  const workforce = new Workforce(store, providers ?? [new ClaudeProvider(broker), ...configured(home)], home),
-    ops = new Operations(store, home)
+  const ops = new Operations(store, home),
+    key = () => ops.vault.read(join(home, 'keys.json'))['anthropic'],
+    workforce = new Workforce(store, providers ?? [new ClaudeProvider(broker, undefined, key), ...configured(home)], home)
   const factory = new Factory({ store, engine, workforce, ops, home })
   ops.onIncident = (project, incident, detail) => {
     if (store.project(project)?.settings.autonomy !== 'autonomous') return

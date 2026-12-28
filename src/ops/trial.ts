@@ -74,7 +74,7 @@ export class Trials {
         '--collect',
         '--expand-environment=no',
         `--unit=${unit}`,
-        `--description=Factory trial of ${p}`,
+        `--description=Ptah trial of ${p}`,
         ...limits({ memoryMb: 1024 }),
         '-p',
         'TimeoutStopSec=5',
